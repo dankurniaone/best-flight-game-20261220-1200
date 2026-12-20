@@ -68,10 +68,13 @@ export class Renderer {
       this.camPos = cam;
     } else {
       const b = basis(plane.heading, plane.pitch * 0.55, plane.roll * 0.55);
+      // Three-quarter chase: off the right shoulder and a touch low, so the
+      // fuselage, canopy and wing dihedral read as a built aircraft instead
+      // of a flat table seen from directly behind.
       const want = [
-        plane.x - b.F[0] * 24 + b.U[0] * 7.6,
-        plane.y - b.F[1] * 24 + b.U[1] * 7.6,
-        plane.z - b.F[2] * 24 + b.U[2] * 7.6,
+        plane.x - b.F[0] * 29 + b.U[0] * 7.4 + b.R[0] * 4.6,
+        plane.y - b.F[1] * 29 + b.U[1] * 7.4 + b.R[1] * 4.6,
+        plane.z - b.F[2] * 29 + b.U[2] * 7.4 + b.R[2] * 4.6,
       ];
       if (!this.camPos || s.snapCamera) this.camPos = want;
       else {
@@ -99,7 +102,10 @@ export class Renderer {
     this.buildObjectives(s);
     this.buildEffects(s);
     if (s.rival && s.view !== 'orbit') this.buildPlane(s.rival, rivalScheme, false, s.time * 40);
-    if (s.view === 'chase') this.buildPlane(plane, playerScheme, plane.gear, plane.propAngle);
+    if (s.view === 'chase') {
+      this.buildPlaneShadow(plane);
+      this.buildPlane(plane, playerScheme, plane.gear, plane.propAngle);
+    }
     for (const parcel of s.parcels) this.buildParcel(parcel);
     this.flush();
     this.drawGlows();
@@ -284,7 +290,7 @@ export class Renderer {
     // Far apron so the horizon never shows a hole: one huge ring quad strip
     // is overkill; a single disc at plateau height under everything works
     // because the canyon grid covers the middle.
-    const R = 9000, cy = 138;
+    const R = 9000, cy = 118;
     const apron = [];
     for (let i = 0; i < 24; i++) {
       const a0 = (i / 24) * Math.PI * 2, a1 = ((i + 1) / 24) * Math.PI * 2;
@@ -295,7 +301,7 @@ export class Renderer {
         [this.cam[0] + Math.cos(a0) * R, cy + 60, this.cam[2] + Math.sin(a0) * R],
       ]);
     }
-    for (const q of apron) this.poly(q, mixC([0.70, 0.42, 0.27], this.pal.fog, 0.32));
+    for (const q of apron) this.poly(q, mixC([0.70, 0.42, 0.27], this.pal.fog, 0.58));
   }
 
   buildRiver(s) {
@@ -303,6 +309,10 @@ export class Renderer {
     for (let z = zTop; z > this.cam[2] - 2800; z -= 40) {
       const x0 = riverX(z), x1 = riverX(z - 40);
       const w = 15;
+      // Cottonwood-green banks under the water ribbon, so the river reads
+      // as a living line through the rock, not a blue stripe on sand.
+      this.poly([[x0 - w - 8, 3.2, z], [x0 + w + 8, 3.2, z], [x1 + w + 8, 3.2, z - 40], [x1 - w - 8, 3.2, z - 40]],
+        this.pal.lamps > 0.5 ? [0.08, 0.15, 0.10] : [0.30, 0.44, 0.25], { unlit: true, bias: -60 });
       const sparkle = 0.94 + 0.12 * Math.sin(z * 0.05 + s.time * 2.2) * Math.sin(z * 0.017 - s.time);
       const col = this.pal.river.map((v) => clamp(v * sparkle + (this.pal.lamps > 0.5 ? 0.04 : 0.10), 0, 1));
       this.poly([[x0 - w, 3.6, z], [x0 + w, 3.6, z], [x1 + w, 3.6, z - 40], [x1 - w, 3.6, z - 40]], col, { unlit: true, bias: -70 });
@@ -348,19 +358,32 @@ export class Renderer {
     for (const cloud of sc.clouds) {
       const x = cloud.x + ((s.time * cloud.drift) % 400);
       if (!near(x, cloud.z, 8000)) continue;
-      const tint = pal.stars > 0.5 ? [0.10, 0.12, 0.22] : mixC([1, 1, 1], pal.skyLow, 0.35);
-      for (let i = 0; i < 4; i++) {
-        const ox = (i - 1.5) * cloud.s * 0.42;
-        const oy = Math.sin(i * 2.1) * cloud.s * 0.05;
-        const w = cloud.s * (0.55 - Math.abs(i - 1.5) * 0.1);
-        this.ellipse([x + ox, cloud.y + oy, cloud.z], w, w * 0.30, tint, pal.stars > 0.5 ? 0.22 : 0.62);
+      const tint = pal.stars > 0.5 ? [0.10, 0.12, 0.22] : mixC([1, 1, 1], pal.skyLow, 0.22);
+      const shade = pal.stars > 0.5 ? [0.06, 0.08, 0.16] : mixC(pal.skyMid, [0.55, 0.42, 0.48], 0.45);
+      for (let i = 0; i < 5; i++) {
+        const ox = (i - 2) * cloud.s * 0.36;
+        const oy = Math.sin(i * 2.1) * cloud.s * 0.06 + (i % 2) * cloud.s * 0.05;
+        const w = cloud.s * (0.58 - Math.abs(i - 2) * 0.11);
+        // Shaded belly first, lit crown above it: volume, not paper ovals.
+        this.ellipse([x + ox, cloud.y + oy - w * 0.16, cloud.z], w, w * 0.30, shade, pal.stars > 0.5 ? 0.20 : 0.55);
+        this.ellipse([x + ox, cloud.y + oy + w * 0.10, cloud.z], w * 0.92, w * 0.30, tint, pal.stars > 0.5 ? 0.22 : 0.78);
       }
     }
     // Adobe town.
     for (const house of sc.houses) {
       if (!near(house.x, house.z, 3200)) continue;
-      const wall = mixC([0.86, 0.68, 0.48], [0.95, 0.81, 0.62], house.tint);
-      const corner = this.box(house.x, house.y - 0.5, house.z, house.w, house.h, house.d, house.rot, wall, [0.42, 0.26, 0.17]);
+      const wall = house.tint > 0.78
+        ? [0.94, 0.90, 0.82] // whitewashed
+        : mixC([0.86, 0.66, 0.46], [0.96, 0.82, 0.62], house.tint);
+      const roofs = [[0.62, 0.28, 0.16], [0.16, 0.42, 0.44], [0.50, 0.30, 0.18], [0.72, 0.44, 0.22]];
+      const corner = this.box(house.x, house.y - 0.5, house.z, house.w, house.h, house.d, house.rot,
+        wall, roofs[Math.floor(house.tint * 13) % roofs.length]);
+      // Dark door and window holes by day, so houses read at a distance.
+      if (pal.lamps <= 0.05) {
+        const a = corner(-1.1, 0, house.d / 2 + 0.08), b = corner(1.1, 0, house.d / 2 + 0.08);
+        const c2 = corner(1.1, 3.6, house.d / 2 + 0.08), d2 = corner(-1.1, 3.6, house.d / 2 + 0.08);
+        this.poly([a, b, c2, d2], [0.20, 0.13, 0.09], { unlit: true, alpha: 0.9 });
+      }
       if (pal.lamps > 0.05) {
         // Lit windows on the two long walls.
         const wins = Math.max(2, Math.floor(house.w / 5));
@@ -378,6 +401,7 @@ export class Renderer {
         this.glow(house.x, house.y + house.h * 0.6, house.z, 7, [1, 0.66, 0.3], 0.16 * pal.lamps);
       }
     }
+    this.buildFieldsAndRoad(s);
     this.buildChurch(s);
     this.buildWaterTower(s);
     this.buildWindmill(TOWN.x + 150, TOWN.z + 120, s);
@@ -428,6 +452,46 @@ export class Renderer {
       ]);
     }
     this.poly(pts, col, { alpha, unlit: true });
+  }
+
+  // Irrigated fields on the town bench, a dirt road following the river and
+  // a timber bridge: the marks that say people live in this canyon.
+  buildFieldsAndRoad(s) {
+    const night = this.pal.lamps > 0.5;
+    const fieldCols = night
+      ? [[0.10, 0.18, 0.10], [0.14, 0.16, 0.08], [0.08, 0.14, 0.12]]
+      : [[0.38, 0.54, 0.28], [0.56, 0.60, 0.32], [0.32, 0.50, 0.34], [0.68, 0.58, 0.34]];
+    for (let i = 0; i < 6; i++) {
+      const fx = TOWN.x - 265 + (i % 2) * 104, fz = TOWN.z - 150 + Math.floor(i / 2) * 118;
+      if (Math.hypot(fx - this.cam[0], fz - this.cam[2]) > 3600) continue;
+      // Corners follow the bench height: a flat slab floats over a slope.
+      const cornerAt = (dx, dz) => [fx + dx, terrainHeight(fx + dx, fz + dz) + 0.6, fz + dz];
+      this.poly([cornerAt(-46, -50), cornerAt(46, -50), cornerAt(46, 50), cornerAt(-46, 50)],
+        fieldCols[i % fieldCols.length], { unlit: true, alpha: 0.90, bias: -40 });
+      for (let row = -2; row <= 2; row++) { // crop rows
+        this.poly([cornerAt(-46, row * 19 - 2), cornerAt(46, row * 19 - 2),
+          cornerAt(46, row * 19 + 2), cornerAt(-46, row * 19 + 2)],
+          night ? [0.16, 0.22, 0.12] : [0.20, 0.40, 0.18], { unlit: true, alpha: 0.5, bias: -45 });
+      }
+    }
+    // Dirt road hugging the east bank.
+    const zTop = Math.round((this.cam[2] + 900) / 60) * 60;
+    for (let z = zTop; z > this.cam[2] - 2600; z -= 60) {
+      const x0 = riverX(z) + 58, x1 = riverX(z - 60) + 58;
+      const y0 = terrainHeight(x0, z) + 0.6, y1 = terrainHeight(x1, z - 60) + 0.6;
+      if (y0 > 90 || y1 > 90) continue;
+      this.poly([[x0 - 3.2, y0, z], [x0 + 3.2, y0, z], [x1 + 3.2, y1, z - 60], [x1 - 3.2, y1, z - 60]],
+        night ? [0.22, 0.18, 0.14] : [0.74, 0.60, 0.42], { unlit: true, alpha: 0.62, bias: -35 });
+    }
+    // Timber bridge across the river by the town.
+    const bz = TOWN.z + 210, bx = riverX(bz);
+    if (Math.hypot(bx - this.cam[0], bz - this.cam[2]) < 3600) {
+      const deck = [0.48, 0.32, 0.20];
+      this.box(bx, 23, bz, 170, 2.4, 11, 0, deck, deck);
+      for (const side of [-1, 1]) this.box(bx, 26.8, bz + side * 5, 170, 1.1, 0.9, 0, deck, deck);
+      for (const px of [-58, -20, 20, 58]) this.box(bx + px, 0, bz, 3.6, 24, 8, 0, [0.38, 0.26, 0.17]);
+      if (night) for (const px of [-66, 0, 66]) this.glow(bx + px, 29, bz, 4, [1, 0.72, 0.35], 0.55);
+    }
   }
 
   buildChurch(s) {
@@ -505,6 +569,20 @@ export class Renderer {
       const bx = x - width / 2 + 5 + i * ((width - 10) / 5);
       this.poly([[bx - 1.6, y + 0.6, z + length / 2 - 34], [bx + 1.6, y + 0.6, z + length / 2 - 34],
         [bx + 1.6, y + 0.6, z + length / 2 - 8], [bx - 1.6, y + 0.6, z + length / 2 - 8]], paint, { unlit: true, alpha: 0.9 });
+    }
+    for (const side of [-1, 1]) { // solid edge lines
+      this.poly([[x + side * (width / 2 - 2.4), y + 0.58, z - length / 2 + 6],
+        [x + side * (width / 2 - 0.8), y + 0.58, z - length / 2 + 6],
+        [x + side * (width / 2 - 0.8), y + 0.58, z + length / 2 - 6],
+        [x + side * (width / 2 - 2.4), y + 0.58, z + length / 2 - 6]], paint, { unlit: true, alpha: 0.85 });
+    }
+    for (const side of [-1, 1]) { // touchdown zone marks
+      for (let i = 0; i < 3; i++) {
+        const tz = z + length / 2 - 120 - i * 46;
+        this.poly([[x + side * 8 - 1.8, y + 0.6, tz], [x + side * 8 + 1.8, y + 0.6, tz],
+          [x + side * 8 + 1.8, y + 0.6, tz - 24], [x + side * 8 - 1.8, y + 0.6, tz - 24]],
+          paint, { unlit: true, alpha: 0.9 });
+      }
     }
     for (let d = -length / 2 + 60; d < length / 2 - 50; d += 64) { // centreline dashes
       this.poly([[x - 1.1, y + 0.6, z + d], [x + 1.1, y + 0.6, z + d],
@@ -587,10 +665,11 @@ export class Renderer {
       }
     }
     if (state === 'next') {
-      // Beacon beam so the next ring reads from a long way off.
-      const beamA = (pal.lamps > 0.5 ? 0.30 : 0.09) + 0.04 * Math.sin(s.time * 5);
-      this.poly([[ring.x - 3, ring.y, ring.z], [ring.x + 3, ring.y, ring.z],
-        [ring.x + 3, ring.y + 180, ring.z], [ring.x - 3, ring.y + 180, ring.z]],
+      // Beacon shaft so the next ring reads from a long way off. Tapered
+      // and faint: a solid pole through the ring reads as a rendering bug.
+      const beamA = (pal.lamps > 0.5 ? 0.16 : 0.05) + 0.02 * Math.sin(s.time * 5);
+      this.poly([[ring.x - 5, ring.y + ring.r, ring.z], [ring.x + 5, ring.y + ring.r, ring.z],
+        [ring.x + 1.2, ring.y + 150, ring.z], [ring.x - 1.2, ring.y + 150, ring.z]],
         [1, 0.78, 0.30], { unlit: true, alpha: beamA });
       this.glow(ring.x, ring.y, ring.z, ring.r * 1.35, [1, 0.72, 0.25], 0.13);
       // Floating chevron pointing through the ring.
@@ -664,15 +743,16 @@ export class Renderer {
           [cx0 + rx * w0, y0, devil.z + rz * w0],
           [cx1 + rx * w1, y1, devil.z + rz * w1],
           [cx1 - rx * w1, y1, devil.z - rz * w1],
-        ], [0.89, 0.65, 0.40], { unlit: true, alpha: 0.30 - h0 * 0.16, bias: -20 });
+        ], [0.92, 0.68, 0.42], { unlit: true, alpha: 0.52 - h0 * 0.28, bias: -20 });
         this.poly([
           [cx0 - rx * w0 * 0.45, y0, devil.z - rz * w0 * 0.45],
           [cx0 + rx * w0 * 0.45, y0, devil.z + rz * w0 * 0.45],
           [cx1 + rx * w1 * 0.45, y1, devil.z + rz * w1 * 0.45],
           [cx1 - rx * w1 * 0.45, y1, devil.z - rz * w1 * 0.45],
-        ], [0.72, 0.50, 0.30], { unlit: true, alpha: 0.26 - h0 * 0.13, bias: -25 });
+        ], [0.70, 0.47, 0.27], { unlit: true, alpha: 0.48 - h0 * 0.24, bias: -25 });
       }
-      this.ellipse([devil.x, devil.y + 3, devil.z], 34, 8, [0.82, 0.62, 0.40], 0.5);
+      this.ellipse([devil.x, devil.y + 3, devil.z], 40, 9, [0.85, 0.64, 0.40], 0.65);
+      this.glow(devil.x, devil.y + 60, devil.z, 46, [0.95, 0.72, 0.42], 0.16);
     }
     // Birds circling the thermals, two triangles each.
     for (const bird of s.birds) {
@@ -700,19 +780,44 @@ export class Renderer {
   }
 
   buildParcel(parcel) {
-    const s = 1.5;
-    this.box(parcel.x, parcel.y - s / 2, parcel.z, s, s, s, parcel.age * 1.3, [0.72, 0.55, 0.34], [0.6, 0.44, 0.26]);
+    const s = 3.0;
+    this.box(parcel.x, parcel.y - s / 2, parcel.z, s, s, s, parcel.age * 1.3, [0.76, 0.56, 0.32], [0.84, 0.30, 0.16]);
     if (!parcel.landed && parcel.age > 1.0) {
-      // Parachute canopy.
-      const pts = [];
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * Math.PI * 2;
-        pts.push([parcel.x + Math.cos(a) * 3.4, parcel.y + 4.6, parcel.z + Math.sin(a) * 3.4]);
+      // Red-and-cream parachute canopy, gored panels so it reads at range.
+      const seg = 12;
+      for (let i = 0; i < seg; i++) {
+        const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
+        this.poly([
+          [parcel.x + Math.cos(a0) * 7.4, parcel.y + 7.6, parcel.z + Math.sin(a0) * 7.4],
+          [parcel.x + Math.cos(a1) * 7.4, parcel.y + 7.6, parcel.z + Math.sin(a1) * 7.4],
+          [parcel.x, parcel.y + 11.4, parcel.z],
+        ], i % 2 ? [0.94, 0.90, 0.80] : [0.82, 0.26, 0.14], { unlit: true, alpha: 0.97 });
+        this.poly([
+          [parcel.x + Math.cos(a0) * 7.4, parcel.y + 7.6, parcel.z + Math.sin(a0) * 7.4],
+          [parcel.x, parcel.y + 1.2, parcel.z],
+          [parcel.x + Math.cos(a0) * 0.4, parcel.y + 1.2, parcel.z + Math.sin(a0) * 0.4],
+        ], [0.30, 0.24, 0.18], { unlit: true, alpha: 0.5 });
       }
-      this.poly(pts, [0.92, 0.88, 0.80], { unlit: true, alpha: 0.95 });
-      this.poly([[parcel.x - 3.2, parcel.y + 4.6, parcel.z], [parcel.x + 3.2, parcel.y + 4.6, parcel.z],
-        [parcel.x, parcel.y + 1, parcel.z]], [0.85, 0.8, 0.72], { alpha: 0.6, unlit: true });
     }
+  }
+
+  // Soft contact shadow racing over the canyon floor: the cheapest way to
+  // make altitude and speed readable from the chase camera.
+  buildPlaneShadow(p) {
+    const gy = terrainHeight(p.x, p.z);
+    const agl = p.y - gy;
+    if (agl > 260) return;
+    const a = clamp(0.42 - agl / 700, 0.08, 0.42);
+    const hx = Math.sin(p.heading), hz = -Math.cos(p.heading);
+    const rx = Math.cos(p.heading), rz = Math.sin(p.heading);
+    const pts = [];
+    for (let i = 0; i < 14; i++) {
+      const t = (i / 14) * Math.PI * 2;
+      const lx = Math.cos(t) * 10.5, lz = Math.sin(t) * 5.2;
+      const wx = p.x + rx * lx + hx * lz, wz = p.z + rz * lx + hz * lz;
+      pts.push([wx, terrainHeight(wx, wz) + 0.8, wz]);
+    }
+    this.poly(pts, [0.12, 0.07, 0.05], { alpha: a, unlit: true, bias: -30 });
   }
 
   // Twin-boom mail plane. Local axes: x right, y up, z forward.
@@ -741,15 +846,49 @@ export class Renderer {
     quad([-0.78, 1.05, 3.3], [0.78, 1.05, 3.3], [0.66, 1.95, 1.2], [-0.66, 1.95, 1.2], dark, { unlit: true });
     quad([-0.78, 1.05, 3.3], [-0.66, 1.95, 1.2], [-0.7, 1.7, -0.4], [-0.85, 1.1, -0.4], dark, { unlit: true });
     quad([0.78, 1.05, 3.3], [0.85, 1.1, -0.4], [0.7, 1.7, -0.4], [0.66, 1.95, 1.2], dark, { unlit: true });
-    // High wing with red tips and a cream centre.
+    // High wing with dihedral, tapered tips, red tip bands and roundels.
+    // Built in three panels per side so the wing bends up like a real one
+    // instead of lying flat as a single slab.
     const wingY = 1.55, span = 8.6, chord = 1.55;
-    quad([-span, wingY, 0.9 + chord], [span, wingY, 0.9 + chord], [span, wingY, 0.9 - chord], [-span, wingY, 0.9 - chord], body);
-    quad([-span, wingY + 0.16, 0.9 + chord], [span, wingY + 0.16, 0.9 + chord], [span, wingY + 0.16, 0.9 - chord], [-span, wingY + 0.16, 0.9 - chord], body);
+    const wingPt = (side, t, lead) => {
+      const x = side * span * t;
+      const y = wingY + Math.pow(t, 1.6) * 1.15;
+      const c = chord * (1 - t * 0.34);
+      return [x, y, 0.9 + (lead ? c : -c)];
+    };
     for (const side of [-1, 1]) {
-      quad([side * (span - 2.2), wingY + 0.2, 0.9 + chord], [side * span, wingY + 0.2, 0.9 + chord],
-        [side * span, wingY + 0.2, 0.9 - chord], [side * (span - 2.2), wingY + 0.2, 0.9 - chord], accent);
-      quad([side * 2.4, wingY + 0.2, 0.9 + chord * 0.5], [side * 4.6, wingY + 0.2, 0.9 + chord * 0.5],
-        [side * 4.6, wingY + 0.2, 0.9 - chord * 0.5], [side * 2.4, wingY + 0.2, 0.9 - chord * 0.5], accent);
+      for (let i = 0; i < 3; i++) {
+        const t0 = i / 3, t1 = (i + 1) / 3;
+        quad(wingPt(side, t0, true), wingPt(side, t1, true), wingPt(side, t1, false), wingPt(side, t0, false), body);
+        const up = (pt) => [pt[0], pt[1] + 0.17, pt[2]];
+        quad(up(wingPt(side, t0, true)), up(wingPt(side, t1, true)), up(wingPt(side, t1, false)), up(wingPt(side, t0, false)),
+          i === 2 ? accent : body);
+        // Leading-edge spar line.
+        quad(up(wingPt(side, t0, true)), up(wingPt(side, t1, true)),
+          [wingPt(side, t1, true)[0], wingPt(side, t1, true)[1] + 0.17, wingPt(side, t1, true)[2] - 0.34],
+          [wingPt(side, t0, true)[0], wingPt(side, t0, true)[1] + 0.17, wingPt(side, t0, true)[2] - 0.34], accent);
+      }
+      // Roundel on the upper wing: cream disc, red centre.
+      const rc = wingPt(side, 0.52, true);
+      const discPts = (r) => {
+        const pts = [];
+        for (let i = 0; i < 14; i++) {
+          const a = (i / 14) * Math.PI * 2;
+          pts.push([rc[0] + Math.cos(a) * r, rc[1] + 0.24 + Math.abs(Math.cos(a)) * r * 0.10, 0.9 + Math.sin(a) * r * 0.82]);
+        }
+        return pts;
+      };
+      this.poly(discPts(1.05).map((pt) => P(...pt)), [0.96, 0.92, 0.82], { unlit: true });
+      this.poly(discPts(0.55).map((pt) => P(pt[0], pt[1] + 0.05, pt[2])), accent, { unlit: true });
+      // Lift struts from the pod up to the wing.
+      quad([side * 0.9, -0.9, 2.0], [side * 1.25, -0.9, 2.0],
+        [side * 4.4, wingY + 0.35, 1.6], [side * 4.05, wingY + 0.35, 1.6], accent);
+      quad([side * 0.9, -0.9, -0.2], [side * 1.25, -0.9, -0.2],
+        [side * 4.4, wingY + 0.35, 0.2], [side * 4.05, wingY + 0.35, 0.2], accent);
+    }
+    // Cream cheatline and exhaust stain along the pod.
+    for (const side of [-1, 1]) {
+      quad([side * 1.22, 0.18, 3.4], [side * 1.22, 0.52, 3.4], [side * 0.92, 0.42, -3.2], [side * 0.92, 0.10, -3.2], accent, { unlit: true });
     }
     // Twin booms to the tail.
     for (const side of [-1, 1]) {
@@ -761,16 +900,23 @@ export class Renderer {
       quad([bx, 0.9, -6.4], [bx, 0.9, -7.9], [bx, 3.1, -7.9], [bx, 2.7, -6.9], accent);
       quad([bx, 1.9, -7.0], [bx, 1.9, -7.9], [bx, 3.1, -7.9], [bx, 2.7, -6.9], body);
     }
-    // Tailplane between the booms.
-    quad([-3.4, 1.05, -6.7], [3.4, 1.05, -6.7], [3.4, 1.05, -8.0], [-3.4, 1.05, -8.0], body);
-    quad([-3.4, 1.22, -6.7], [3.4, 1.22, -6.7], [3.4, 1.22, -8.0], [-3.4, 1.22, -8.0], accent);
+    // Tailplane between the booms, narrower than the wing and striped.
+    quad([-3.15, 1.05, -6.8], [3.15, 1.05, -6.8], [2.85, 1.05, -8.0], [-2.85, 1.05, -8.0], body);
+    quad([-3.15, 1.22, -6.8], [3.15, 1.22, -6.8], [2.85, 1.22, -8.0], [-2.85, 1.22, -8.0], accent);
+    quad([-0.5, 1.28, -6.8], [0.5, 1.28, -6.8], [0.45, 1.28, -8.0], [-0.45, 1.28, -8.0], body, { unlit: true });
     // Pusher prop: translucent disc plus two blades.
     const disc = [];
     for (let i = 0; i < 18; i++) {
       const a = (i / 18) * Math.PI * 2;
       disc.push(P(Math.cos(a) * 2.5, 0.25 + Math.sin(a) * 2.5, -4.95));
     }
-    this.poly(disc, [0.75, 0.72, 0.68], { alpha: 0.08, unlit: true });
+    this.poly(disc, [0.82, 0.78, 0.72], { alpha: 0.20, unlit: true });
+    const discRim = [];
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2;
+      discRim.push(P(Math.cos(a) * 2.62, 0.25 + Math.sin(a) * 2.62, -4.95));
+    }
+    this.poly(discRim, [0.95, 0.88, 0.72], { alpha: 0.10, unlit: true });
     for (const k of [0, Math.PI]) {
       const a = propAngle + k;
       quad([Math.cos(a) * 0.3 - Math.sin(a) * 0.22, 0.25 + Math.sin(a) * 0.3 + Math.cos(a) * 0.22, -5.0],

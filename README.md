@@ -15,7 +15,7 @@ A flight game for the [make.fun best flight game bounty](https://make.fun/bounty
 3. **Dust Devil Slalom** — midday thermals spin up dust devils in the canyon. The rings alternate side to side, gusts push you around, and the thermals give free lift if you find them.
 4. **Night Lantern Run** — lit rings after dark, a searchlight on the L key, town windows glowing, and a landing guided by PAPI lights and the approach row.
 
-A rival pace plane flies the same course on the par clock. Beat it home for a bonus. Score comes from rings (dead centre pays more), parcel accuracy, time under par, fuel left in the tank, and how gently you put the wheels down.
+A rival pace plane flies the same course on the par clock. Beat it home for a bonus. Score comes from rings (dead centre pays more), parcel accuracy, time under par, fuel left in the tank, and how gently you put the wheels down. Dust devils and over-G turns bend the hull, and a bent hull caps the engine, so pushing for one more ring can cost you the flight home.
 
 ![Cockpit view with lit instruments](screenshots/2-cockpit.jpg)
 
@@ -27,7 +27,7 @@ A rival pace plane flies the same course on the par clock. Beat it home for a bo
 - Slow flight stalls: the nose drops and the horn sounds until you add power
 - The HUD shows altitude, speed, heading, vertical speed, fuel, G, a compass strip, a canyon map and an arrow to the next objective
 
-![Dust devils at midday](screenshots/3-dust.jpg)
+![A parcel under its parachute over the adobe town](screenshots/3-mail.jpg)
 
 ## How it is built
 
@@ -35,7 +35,7 @@ Plain JavaScript and a 2D canvas. No libraries, no images, no network requests; 
 
 `game/src/world.js` holds the terrain and sorties, `flight.js` the flight model and the autopilot that play-tests each sortie, `render.js` the software 3D renderer, `hud.js` the instruments and menus, `audio.js` the sound, and `main.js` the game flow.
 
-![Night run with the searchlight on](screenshots/4-night.jpg)
+![Night final approach to the mesa strip, gear down](screenshots/4-landing.jpg)
 
 ## Running it
 

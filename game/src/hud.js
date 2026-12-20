@@ -87,16 +87,22 @@ export function drawHud(ctx, w, h, s, renderer) {
   // Fuel, throttle, G, gear — bottom left. The cockpit gauges cover this,
   // so the panel only shows in chase view.
   if (s.view !== 'cockpit') {
-  panel(ctx, 18, h - 150, 252, 132);
-  bar(ctx, 36, h - 118, 180, 16, p.fuel / 100, p.fuel < 22 ? RED : GOLD, 'FUEL');
-  text(ctx, `${Math.round(p.fuel)}%`, 224, h - 110, 17);
-  bar(ctx, 36, h - 82, 180, 16, p.throttle, GREEN, 'THR');
-  text(ctx, `${Math.round(p.throttle * 100)}%`, 224, h - 74, 17);
-  text(ctx, `G ${p.g.toFixed(1)}`, 36, h - 40, 20, Math.abs(p.g) > 3.4 ? RED : CREAM);
-  text(ctx, p.gear ? 'GEAR DOWN' : 'GEAR UP', 116, h - 40, 18, p.gear ? GREEN : 'rgba(253,243,216,0.75)');
+  panel(ctx, 18, h - 176, 252, 158);
+  bar(ctx, 36, h - 140, 172, 15, p.fuel / 100, p.fuel < 22 ? RED : GOLD, 'FUEL');
+  text(ctx, `${Math.round(p.fuel)}%`, 216, h - 132, 17);
+  bar(ctx, 36, h - 102, 172, 15, p.throttle, GREEN, 'THROTTLE');
+  text(ctx, `${Math.round(p.throttle * 100)}%`, 216, h - 94, 17);
+  bar(ctx, 36, h - 64, 172, 15, (p.hull ?? 100) / 100, (p.hull ?? 100) < 40 ? RED : '#57c7d4', 'HULL');
+  text(ctx, `${Math.round(p.hull ?? 100)}%`, 216, h - 56, 17);
+  text(ctx, `G ${p.g.toFixed(1)}`, 36, h - 28, 19, Math.abs(p.g) > 3.4 ? RED : CREAM);
+  text(ctx, p.gear ? 'GEAR DOWN' : 'GEAR UP', 104, h - 28, 17, p.gear ? GREEN : 'rgba(253,243,216,0.75)');
+  if (s.wind) {
+    const windKt = Math.round(Math.hypot(s.wind.x, s.wind.z) * KT);
+    text(ctx, `WIND ${windKt}kt`, 196, h - 28, 15, GOLD);
+  }
   if (s.sortie.parcels > 0) {
-    panel(ctx, 18, h - 196, 150, 36, 9);
-    text(ctx, `PARCELS ${s.parcelsLeft} · B`, 32, h - 178, 17, GOLD);
+    panel(ctx, 18, h - 214, 170, 36, 9);
+    text(ctx, `PARCELS ${s.parcelsLeft} · press B`, 32, h - 196, 17, GOLD);
   }
   }
 
@@ -129,7 +135,8 @@ export function drawHud(ctx, w, h, s, renderer) {
   if (p.fuel < 18 && p.fuel > 0) warnings.push(['LOW FUEL', GOLD]);
   if (p.fuel <= 0) warnings.push(['ENGINE OUT — glide to the strip', RED]);
   if (s.inThermal) warnings.push(['THERMAL LIFT', GREEN]);
-  if (s.inDevil) warnings.push(['DUST DEVIL — hold on', GOLD]);
+  if (s.inDevil) warnings.push(['DUST DEVIL — hull taking grit', GOLD]);
+  if ((p.hull ?? 100) < 40) warnings.push(['HULL BENT — engine capped, head home', RED]);
   warnings.forEach(([msg, col], i) => {
     const y = h * 0.30 + i * 44;
     panel(ctx, w / 2 - 230, y - 20, 460, 40, 10);
@@ -141,8 +148,8 @@ export function drawHud(ctx, w, h, s, renderer) {
     const a = clamp((s.toast.until - s.time) / 0.5, 0, 1);
     ctx.save();
     ctx.globalAlpha = a;
-    panel(ctx, w / 2 - 260, h - 128, 520, 52, 12);
-    text(ctx, s.toast.msg, w / 2, h - 102, 26, s.toast.colour || GOLD, 'center');
+    panel(ctx, w / 2 - 225, h - 118, 450, 46, 12);
+    text(ctx, s.toast.msg, w / 2, h - 95, 23, s.toast.colour || GOLD, 'center');
     ctx.restore();
   }
 
@@ -333,20 +340,40 @@ export function drawCockpit(ctx, w, h, s) {
   ctx.strokeStyle = 'rgba(255,194,61,0.5)';
   ctx.lineWidth = 2;
   ctx.stroke();
-  // Windshield pillars.
+  // Windshield pillars at the edges only. No centre post: it used to split
+  // the next ring in half and hide the exact thing the pilot aims at.
   ctx.strokeStyle = 'rgba(29,19,13,0.92)';
-  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
   for (const side of [-1, 1]) {
+    ctx.lineWidth = 13;
     ctx.beginPath();
-    ctx.moveTo(w / 2 + side * w * 0.20, panelY + 18);
-    ctx.lineTo(w / 2 + side * w * 0.40, -10);
+    ctx.moveTo(w / 2 + side * w * 0.235, panelY + 22);
+    ctx.quadraticCurveTo(w / 2 + side * w * 0.34, h * 0.34, w / 2 + side * w * 0.43, -12);
     ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255,194,61,0.55)';
+    ctx.beginPath();
+    ctx.moveTo(w / 2 + side * w * 0.228, panelY + 22);
+    ctx.quadraticCurveTo(w / 2 + side * w * 0.333, h * 0.34, w / 2 + side * w * 0.423, -12);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(29,19,13,0.92)';
   }
-  ctx.beginPath();
-  ctx.moveTo(w / 2, panelY - 8);
-  ctx.lineTo(w / 2, -10);
-  ctx.lineWidth = 6;
-  ctx.stroke();
+  // Warning lamps along the glareshield: gear, stall, fuel, hull.
+  const lamps = [
+    ['GEAR', p.gear ? GREEN : 'rgba(253,243,216,0.25)'],
+    ['STALL', p.stalled ? RED : 'rgba(253,243,216,0.25)'],
+    ['FUEL', p.fuel < 22 ? RED : 'rgba(253,243,216,0.25)'],
+    ['HULL', (p.hull ?? 100) < 40 ? RED : GREEN],
+  ];
+  lamps.forEach(([label, col], i) => {
+    const lx = w / 2 + (i - 1.5) * 92;
+    panel(ctx, lx - 40, panelY - 6, 80, 30, 8);
+    ctx.beginPath();
+    ctx.arc(lx - 24, panelY + 9, 7, 0, Math.PI * 2);
+    ctx.fillStyle = col;
+    ctx.fill();
+    text(ctx, label, lx + 12, panelY + 9, 14, CREAM, 'center');
+  });
 
   const gy = panelY + (h - panelY) * 0.46;
   const gr = Math.min(64, (h - panelY) * 0.30);
@@ -421,6 +448,18 @@ function gauge(ctx, x, y, r, label, frac, value, warn = false) {
   ctx.fill();
   text(ctx, label, x, y + r * 0.48, 14, GOLD, 'center');
   text(ctx, String(value), x, y - r * 0.42, 21, CREAM, 'center');
+  // Glass glint and a lit rim, so the dials look flown rather than drawn.
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, r - 2, 0, Math.PI * 2);
+  ctx.clip();
+  const glint = ctx.createLinearGradient(x - r, y - r, x + r * 0.4, y + r);
+  glint.addColorStop(0, 'rgba(255,246,220,0.20)');
+  glint.addColorStop(0.45, 'rgba(255,246,220,0.03)');
+  glint.addColorStop(1, 'rgba(255,246,220,0)');
+  ctx.fillStyle = glint;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  ctx.restore();
 }
 
 function attitude(ctx, x, y, r, p) {
@@ -485,8 +524,8 @@ function compassGauge(ctx, x, y, r, p) {
   ctx.closePath();
   ctx.fillStyle = GOLD;
   ctx.fill();
-  text(ctx, `${String(Math.round(hdg)).padStart(3, '0')}°`, x, y + r * 0.28, 20, CREAM, 'center');
-  text(ctx, 'HEADING', x, y + r * 0.60, 13, GOLD, 'center');
+  text(ctx, `${String(Math.round(hdg)).padStart(3, '0')}°`, x, y + r * 0.16, 20, CREAM, 'center');
+  text(ctx, 'HEADING', x, y + r * 0.44, 12, GOLD, 'center');
 }
 
 // ---- menus -----------------------------------------------------------------

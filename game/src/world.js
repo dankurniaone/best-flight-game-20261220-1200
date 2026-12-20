@@ -89,14 +89,22 @@ export function rockColour(x, y, z, slope) {
   let g = c[1] + (cNext[1] - c[1]) * blend;
   let b = c[2] + (cNext[2] - c[2]) * blend;
   if (y > PLATEAU_Y - 16 && slope < 0.35) {
-    // Sandy plateau top with scrub speckle.
-    const scrub = noise2(x * 0.05, z * 0.05) > 0.72 ? 0.55 : 1;
-    r = 0.82 * scrub; g = 0.60 * scrub; b = 0.38 * scrub;
+    // Sandy plateau top, tint drifting smoothly with the noise field.
+    // A hard threshold here turned the mesa into a checkerboard.
+    const drift = noise2(x * 0.006, z * 0.006);
+    const scrub = 0.88 + drift * 0.20;
+    r = 0.84 * scrub; g = 0.62 * scrub; b = 0.40 * scrub;
   } else if (y < 9 && slope < 0.3) {
     r = 0.76; g = 0.62; b = 0.42; // pale river sand
   }
   const jitter = 0.96 + 0.08 * noise2(x * 0.06 + 7, z * 0.06);
-  return [r * jitter, g * jitter, b * jitter];
+  // Dark contour seam at each strata boundary and a sun-bleached cap on
+  // flat tops, so the walls read as layered rock at screenshot size.
+  const seam = (bandPos - Math.floor(bandPos)) < 0.10 && slope > 0.18 ? 0.72 : 1;
+  const cap = slope < 0.22 && y > 60 ? 1.07 : 1;
+  const scrubDots = y > 55 && slope < 0.4 && noise2(x * 0.11 + 3, z * 0.11) > 0.82 ? 0.86 : 1;
+  const k = jitter * seam * cap * scrubDots;
+  return [r * k, g * k, b * k];
 }
 
 // ---- placed scenery -------------------------------------------------------
@@ -219,14 +227,14 @@ export const PALETTES = {
     fogFar: 5600, river: [0.10, 0.42, 0.50], stars: 0, lamps: 0,
   },
   golden: {
-    skyTop: [0.30, 0.42, 0.74], skyMid: [0.88, 0.58, 0.42], skyLow: [1.0, 0.72, 0.40],
-    sun: [1.0, 0.66, 0.36], sunDir: [-0.82, 0.30, -0.28], ambient: 0.40, sunStrength: 0.92, fog: [0.94, 0.66, 0.46],
-    fogFar: 5000, river: [0.16, 0.38, 0.46], stars: 0.12, lamps: 0.35,
+    skyTop: [0.24, 0.38, 0.78], skyMid: [0.92, 0.55, 0.38], skyLow: [1.0, 0.74, 0.38],
+    sun: [1.0, 0.64, 0.32], sunDir: [-0.82, 0.30, -0.28], ambient: 0.46, sunStrength: 1.0, fog: [0.94, 0.64, 0.42],
+    fogFar: 5200, river: [0.13, 0.42, 0.50], stars: 0.08, lamps: 0.45,
   },
   night: {
-    skyTop: [0.03, 0.05, 0.14], skyMid: [0.08, 0.11, 0.26], skyLow: [0.20, 0.16, 0.26],
-    sun: [0.55, 0.62, 0.85], sunDir: [0.55, 0.62, -0.40], ambient: 0.17, sunStrength: 0.34, fog: [0.07, 0.09, 0.18],
-    fogFar: 4200, river: [0.04, 0.10, 0.18], stars: 1, lamps: 1,
+    skyTop: [0.04, 0.07, 0.20], skyMid: [0.11, 0.15, 0.34], skyLow: [0.30, 0.22, 0.34],
+    sun: [0.62, 0.70, 0.95], sunDir: [0.55, 0.62, -0.40], ambient: 0.30, sunStrength: 0.48, fog: [0.10, 0.12, 0.24],
+    fogFar: 4600, river: [0.06, 0.16, 0.26], stars: 1, lamps: 1,
   },
 };
 

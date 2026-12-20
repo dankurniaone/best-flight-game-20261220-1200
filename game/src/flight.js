@@ -12,7 +12,7 @@ export function newPlane() {
     x: START.x, y: START.y, z: START.z,
     heading: START.heading, pitch: 0, roll: 0,
     speed: START.speed, throttle: 0.72, vy: 0,
-    gear: false, brake: false, fuel: 100, g: 1,
+    gear: false, brake: false, fuel: 100, g: 1, hull: 100,
     stalled: false, onGround: false, crashed: false, landed: false,
     touchdownVs: 0, propAngle: 0, shake: 0,
   };
@@ -43,7 +43,13 @@ export function stepPlane(p, ctl, dt, env) {
     p.shake = Math.max(0, p.shake - dt * 2.5);
   }
 
-  const thrust = p.throttle * 17.0 * (p.fuel > 0 ? 1 : 0);
+  // Hull damage is a decision, not a decoration: dust devils, over-G turns
+  // and ground scrapes bend the airframe, and a bent engine caps thrust so
+  // the pilot must choose between the next ring and getting home.
+  if (env.damageRate) p.hull = clamp(p.hull - env.damageRate * dt, 0, 100);
+  if (Math.abs(p.g) > 3.6) p.hull = clamp(p.hull - (Math.abs(p.g) - 3.6) * 2.4 * dt, 0, 100);
+  const engineHealth = p.hull < 35 ? 0.55 + p.hull / 100 : 1;
+  const thrust = p.throttle * 17.0 * engineHealth * (p.fuel > 0 ? 1 : 0);
   const drag = 0.0034 * p.speed * p.speed + (p.gear ? 1.6 : 0) + (p.brake ? 4.2 : 0)
     + Math.abs(Math.sin(p.roll)) * 0.9;
   const gravityAlongPath = -9.81 * Math.sin(p.pitch) * 0.82;

@@ -124,6 +124,7 @@ function environment(dt) {
   let windX = sortie.wind + gust;
   let windZ = Math.sin(state.time * 0.5) * sortie.gusts * 1.5;
   let lift = 0;
+  let damageRate = 0;
   state.inThermal = false;
   for (const th of state.thermals) {
     const d = Math.hypot(p.x - th.x, p.z - th.z);
@@ -143,9 +144,11 @@ function environment(dt) {
       windX += Math.cos(state.time * 3.7) * 7 * (1 - d / 85);
       p.shake = Math.min(1, p.shake + dt * 2.2);
       p.roll += Math.sin(state.time * 6.3) * dt * 0.55 * (1 - d / 85);
+      damageRate += 3.2 * (1 - d / 85); // grit and debris chew the hull
     }
   }
-  return { windX, windZ, lift };
+  state.wind = { x: windX, z: windZ };
+  return { windX, windZ, lift, damageRate };
 }
 
 let stallHornAt = 0;
@@ -288,6 +291,7 @@ function finishSortie(crashed) {
     bonus += landingBonus;
     if (state.elapsed < sortie.par) { rows.push(['Beat the pace plane home', '+1,500']); bonus += 1500; }
   }
+  rows.push(['Hull remaining', `${Math.round(p.hull ?? 100)}%${(p.hull ?? 100) < 40 ? ' — bent, engine capped' : ''}`]);
   rows.push(['Time', `${Math.floor(state.elapsed / 60)}:${String(Math.floor(state.elapsed % 60)).padStart(2, '0')} (par ${Math.floor(sortie.par / 60)}:${String(sortie.par % 60).padStart(2, '0')})`]);
   const total = state.score + bonus;
   const maxish = state.objectives.length * 1500 + 3200;
@@ -412,23 +416,47 @@ function stageShot(name) {
     if (extra.toast) toast(extra.toast);
   };
   if (name === 'cover') {
-    const ring = SORTIES[0].objectives[2];
-    place(0, 2, { x: ring.x + 26, y: ring.y + 10, z: ring.z + 315 },
-      Math.atan2(ring.x - (ring.x + 26), 315), -0.02, 0.16, 'chase', { elapsed: 58, score: 2810 });
+    // Banked three-quarter chase: plane, gold ring, river, town bench and
+    // the rival pace plane all in one frame at golden hour.
+    const ring = SORTIES[0].objectives[3];
+    place(0, 3, { x: ring.x + 58, y: ring.y + 26, z: ring.z + 330 },
+      Math.atan2(-58, 330), -0.03, -0.42, 'chase', { elapsed: 74, score: 4210, speed: 56 });
+    state.plane.vy = 2.4;
+    state.rival = {
+      x: ring.x + 92, y: ring.y + 30, z: ring.z + 185,
+      heading: Math.atan2(-92, 185), pitch: 0.02, roll: -0.30, done: false,
+    };
+    toast('Ring threaded +1,420');
   } else if (name === 'cockpit') {
     const ring = SORTIES[0].objectives[3];
-    place(0, 3, { x: ring.x - 14, y: ring.y + 7, z: ring.z + 270 },
-      Math.atan2(14, 270), -0.015, -0.10, 'cockpit', { elapsed: 83, score: 4190, speed: 57 });
-  } else if (name === 'dust') {
-    const ring = SORTIES[2].objectives[4];
-    place(2, 4, { x: ring.x + 18, y: ring.y + 22, z: ring.z + 505 },
-      Math.atan2(-18, 505), -0.03, 0.30, 'chase', { elapsed: 71, score: 5460, speed: 60 });
-    state.plane.shake = 0.35;
-  } else if (name === 'night') {
-    const ring = SORTIES[3].objectives[3];
-    place(3, 3, { x: ring.x + 30, y: ring.y + 12, z: ring.z + 330 },
-      Math.atan2(-30, 330), -0.025, 0.14, 'chase', { elapsed: 79, score: 3980, speed: 52 });
+    place(0, 3, { x: ring.x - 10, y: ring.y + 5, z: ring.z + 255 },
+      Math.atan2(10, 255), -0.01, -0.07, 'cockpit', { elapsed: 83, score: 4190, speed: 57 });
+    state.plane.vy = 1.6;
+  } else if (name === 'mail' || name === 'dust') {
+    // River Mail over the adobe town: a parcel under its parachute, the
+    // painted drop circle below and the predicted-landing cross on it.
+    const target = SORTIES[1].objectives[2];
+    place(1, 2, { x: target.x + 86, y: target.y + 92, z: target.z + 355 },
+      Math.atan2(-86, 355), -0.04, 0.26, 'chase', { elapsed: 118, score: 3180, speed: 49, fuel: 68 });
+    state.plane.vy = -1.8;
+    state.parcelsLeft = 5;
+    state.parcels = [{
+      x: target.x + 52, y: target.y + 68, z: target.z + 205,
+      vx: -6, vy: -6.5, vz: -18, age: 2.4, landed: false, scored: false,
+    }];
+    state.dropPrediction = { x: target.x + 6, y: target.y, z: target.z + 4, dist: 7, target };
+    toast('Parcel away — 5 left');
+  } else if (name === 'landing' || name === 'night') {
+    // Night final: gear down on the glidepath, PAPI and approach row lit,
+    // searchlight pooling on the mesa strip ahead.
+    place(3, 7, { x: STRIP.x + 12, y: STRIP.y + 35, z: STRIP.z + STRIP.length / 2 + 215 },
+      Math.atan2(-12, 215), -0.055, 0.08, 'chase',
+      { elapsed: 151, score: 9640, speed: 36, fuel: 41, gear: true });
+    state.plane.throttle = 0.34;
+    state.plane.vy = -2.6;
     state.searchlight = true;
+    state.rival = null;
+    toast('Gear down — two white, two red');
   } else if (name === 'menu') {
     toMenu();
     state.frozen = true;
