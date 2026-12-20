@@ -1,0 +1,60 @@
+# Ember Canyon Post
+
+[![make.fun](https://make.fun/badge/best-flight-game-20261220-1200.svg)](https://make.fun/bounty/best-flight-game-20261220-1200)
+[![rank](https://make.fun/badge/best-flight-game-20261220-1200/dankurniaone/best-flight-game-20261220-1200/rank.svg)](https://make.fun/bounty/best-flight-game-20261220-1200)
+[![reward](https://make.fun/badge/best-flight-game-20261220-1200/dankurniaone/best-flight-game-20261220-1200/reward.svg)](https://make.fun/bounty/best-flight-game-20261220-1200)
+
+A flight game for the [make.fun best flight game bounty](https://make.fun/bounty/best-flight-game-20261220-1200). You fly a twin-boom mail plane down a red-rock canyon with a river at the bottom, an adobe town on a bench above the water, and a dirt strip on the mesa top where every sortie ends.
+
+![Golden hour over the canyon, chasing the next gold ring](screenshots/1-cover.jpg)
+
+## The four sorties
+
+1. **Canyon Rings** — eight gold rings down the canyon at golden hour, then land on the mesa strip.
+2. **River Mail** — drop parcels on painted circles: the ferry landing, the adobe town, three river camps. Press B to let one go; a small parachute opens on the way down.
+3. **Dust Devil Slalom** — midday thermals spin up dust devils in the canyon. The rings alternate side to side, gusts push you around, and the thermals give free lift if you find them.
+4. **Night Lantern Run** — lit rings after dark, a searchlight on the L key, town windows glowing, and a landing guided by PAPI lights and the approach row.
+
+A rival pace plane flies the same course on the par clock. Beat it home for a bonus. Score comes from rings (dead centre pays more), parcel accuracy, time under par, fuel left in the tank, and how gently you put the wheels down.
+
+![Cockpit view with lit instruments](screenshots/2-cockpit.jpg)
+
+## Flying
+
+- Arrow keys pitch and roll, W/S throttle, A/D rudder, mouse steers
+- B drop parcel, G landing gear, L searchlight, C cockpit/chase view
+- Space air brake, P pause, M mute, R restart, H help
+- Slow flight stalls: the nose drops and the horn sounds until you add power
+- The HUD shows altitude, speed, heading, vertical speed, fuel, G, a compass strip, a canyon map and an arrow to the next objective
+
+![Dust devils at midday](screenshots/3-dust.jpg)
+
+## How it is built
+
+Plain JavaScript and a 2D canvas. No libraries, no images, no network requests; it plays offline from its own files. The canyon is a heightfield with strata bands, the town, cacti, water tower and windmills are flat-shaded polygons sorted back to front, and the engine, wind and chimes are synthesised with WebAudio. One seed builds the whole world, so `?seed=7` is always the same canyon.
+
+`game/src/world.js` holds the terrain and sorties, `flight.js` the flight model and the autopilot that play-tests each sortie, `render.js` the software 3D renderer, `hud.js` the instruments and menus, `audio.js` the sound, and `main.js` the game flow.
+
+![Night run with the searchlight on](screenshots/4-night.jpg)
+
+## Running it
+
+Open `game/index.html` in a desktop browser, or serve it:
+
+```
+node serve.ts        # http://localhost:8080
+```
+
+Headless check that every sortie can be flown to a landing:
+
+```
+# open http://localhost:8080/?test=all and read the page title
+```
+
+Entry program, which copies the game and screenshots out and writes the dossier:
+
+```
+mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+```
+
+MIT licensed. Built for make.fun.
