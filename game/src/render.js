@@ -72,9 +72,9 @@ export class Renderer {
       // fuselage, canopy and wing dihedral read as a built aircraft instead
       // of a flat table seen from directly behind.
       const want = [
-        plane.x - b.F[0] * 23.5 + b.U[0] * 5.8 + b.R[0] * 5.6,
-        plane.y - b.F[1] * 23.5 + b.U[1] * 5.8 + b.R[1] * 5.6,
-        plane.z - b.F[2] * 23.5 + b.U[2] * 5.8 + b.R[2] * 5.6,
+        plane.x - b.F[0] * 31 + b.U[0] * 7.4 + b.R[0] * 6.4,
+        plane.y - b.F[1] * 31 + b.U[1] * 7.4 + b.R[1] * 6.4,
+        plane.z - b.F[2] * 31 + b.U[2] * 7.4 + b.R[2] * 6.4,
       ];
       if (!this.camPos || s.snapCamera) this.camPos = want;
       else {
@@ -100,6 +100,7 @@ export class Renderer {
     this.buildScenery(s);
     this.buildStrip(s);
     this.buildObjectives(s);
+    this.buildBalloons(s);
     this.buildEffects(s);
     if (s.rival && s.view !== 'orbit') this.buildPlane(s.rival, rivalScheme, false, s.time * 40);
     if (s.view === 'chase') {
@@ -460,7 +461,7 @@ export class Renderer {
     const night = this.pal.lamps > 0.5;
     const fieldCols = night
       ? [[0.10, 0.18, 0.10], [0.14, 0.16, 0.08], [0.08, 0.14, 0.12]]
-      : [[0.38, 0.54, 0.28], [0.56, 0.60, 0.32], [0.32, 0.50, 0.34], [0.68, 0.58, 0.34]];
+      : [[0.42, 0.52, 0.30], [0.54, 0.56, 0.34], [0.38, 0.48, 0.34], [0.62, 0.54, 0.36]];
     for (let i = 0; i < 6; i++) {
       const fx = TOWN.x - 265 + (i % 2) * 104, fz = TOWN.z - 150 + Math.floor(i / 2) * 118;
       if (Math.hypot(fx - this.cam[0], fz - this.cam[2]) > 3600) continue;
@@ -625,20 +626,18 @@ export class Renderer {
       [0.95, 0.45, 0.16], { unlit: true });
   }
 
-  // The mail ribbon: a dotted gold line from the nose through the next
-  // three objectives, so the route reads in one glance instead of the
-  // pilot hunting a diamond marker. It is a guide, not a rail: leave it
-  // for a thermal or a shortcut and it simply re-threads from where you are.
+  // The mail ribbon: a dotted gold line from the nose to the next
+  // objective only, so the route reads in one glance and the beads never
+  // pile up inside the ring beyond it. It is a guide, not a rail: leave
+  // it for a balloon graze or a thermal and it re-threads from where
+  // you are.
   buildRibbon(s) {
     if (s.view === 'orbit' || !s.objectives.length) return;
     const start = s.objectiveState.indexOf('next');
     if (start === -1) return;
     const p = s.plane;
-    const pts = [[p.x, p.y, p.z]];
-    for (let i = start; i < Math.min(start + 3, s.objectives.length); i++) {
-      const o = s.objectives[i];
-      pts.push([o.x, o.kind === 'ring' ? o.y : o.y + 85, o.z]);
-    }
+    const o = s.objectives[start];
+    const pts = [[p.x, p.y, p.z], [o.x, o.kind === 'ring' ? o.y : o.y + 85, o.z]];
     const { R, U } = this.basis;
     let travelled = 0;
     for (let seg = 0; seg < pts.length - 1; seg++) {
@@ -654,13 +653,15 @@ export class Renderer {
         const x = a[0] + (b[0] - a[0]) * t + bow * 9;
         const y = a[1] + (b[1] - a[1]) * t + bow * 16;
         const z = a[2] + (b[2] - a[2]) * t;
-        // Beads pulse in a stream running toward the objective.
+        // Beads pulse in a stream running toward the objective, fading
+        // out at both ends so they never blob inside the ring or loom
+        // over the camera.
         const stream = 0.65 + 0.35 * Math.sin(travelled * 0.22 - s.time * 7);
-        const fade = (seg === 0 ? 0.9 : seg === 1 ? 0.5 : 0.3) * stream;
-        // Beads shrink with distance so they stay a dotted line and never
-        // fill the ring they point at.
+        const ends = clamp(Math.min(t, 1 - t) * 7, 0, 1);
+        const fade = 0.9 * stream * ends;
         const camDist = Math.hypot(x - this.cam[0], y - this.cam[1], z - this.cam[2]);
-        const r = clamp(camDist * 0.008, 1.4, 3.4);
+        if (camDist < 58 || fade < 0.04) continue;
+        const r = clamp(camDist * 0.009, 1.7, 3.1);
         this.poly([
           [x + R[0] * r, y + R[1] * r, z + R[2] * r],
           [x + U[0] * r, y + U[1] * r, z + U[2] * r],
@@ -753,9 +754,66 @@ export class Renderer {
       [obj.x + obj.r * 0.8 + 8, obj.y + 11.6 + wave, obj.z + 1],
       [obj.x + obj.r * 0.8, obj.y + 12.2, obj.z]], ringCol, { unlit: true });
     if (state === 'next') {
-      this.poly([[obj.x - 3, y, obj.z], [obj.x + 3, y, obj.z], [obj.x + 3, y + 240, obj.z], [obj.x - 3, y + 240, obj.z]],
-        [1, 0.55, 0.25], { unlit: true, alpha: 0.10 + 0.04 * Math.sin(s.time * 5) });
+      this.poly([[obj.x - 2.4, y, obj.z], [obj.x + 2.4, y, obj.z], [obj.x + 2.4, y + 150, obj.z], [obj.x - 2.4, y + 150, obj.z]],
+        [1, 0.55, 0.25], { unlit: true, alpha: 0.055 + 0.02 * Math.sin(s.time * 5) });
       this.glow(obj.x, y + 8, obj.z, 30, [1, 0.55, 0.25], 0.16);
+    }
+  }
+
+  // Festival balloons: striped gored envelopes with a basket slung below
+  // and the burner flaring. Grazed ones carry a green pennant so the
+  // pilot can see which envelopes have already paid.
+  buildBalloons(s) {
+    for (const b of s.balloons || []) {
+      if (Math.hypot(b.x - this.cam[0], b.z - this.cam[2]) > 4200) continue;
+      const squash = b.popped ? Math.max(0.35, 1 - b.fall * 0.22) : 1;
+      const R = b.radius, H = b.radius * 1.18 * squash;
+      const rings = 6, gores = 14;
+      const pt = (ring, gore) => {
+        const v = ring / rings; // 0 bottom throat, 1 crown
+        const prof = Math.sin(Math.PI * (0.16 + v * 0.78));
+        const a = (gore / gores) * Math.PI * 2;
+        return [
+          b.x + Math.cos(a) * R * prof,
+          b.y - H * 0.72 + v * H * 1.55,
+          b.z + Math.sin(a) * R * prof,
+        ];
+      };
+      for (let ring = 0; ring < rings; ring++) {
+        for (let gore = 0; gore < gores; gore++) {
+          const col = ring === 0 ? b.scheme.band : gore % 2 ? b.scheme.main : b.scheme.alt;
+          this.poly([pt(ring, gore), pt(ring, gore + 1), pt(ring + 1, gore + 1), pt(ring + 1, gore)],
+            col, { unlit: this.pal.lamps > 0.5, alpha: b.popped ? 0.82 : 1 });
+        }
+      }
+      // Crown cap, ropes and basket.
+      this.poly([pt(rings, 0), pt(rings, 4), pt(rings, 7), pt(rings, 10)],
+        b.scheme.band, { unlit: this.pal.lamps > 0.5 });
+      const basketY = b.y - H * 0.72 - 9;
+      for (const [lx, lz] of [[-3.4, -3.4], [3.4, -3.4], [3.4, 3.4], [-3.4, 3.4]]) {
+        this.poly([
+          [b.x + lx * 1.7, b.y - H * 0.62, b.z + lz * 1.7],
+          [b.x + lx * 1.7 + 0.5, b.y - H * 0.62, b.z + lz * 1.7],
+          [b.x + lx, basketY + 4.6, b.z + lz],
+          [b.x + lx - 0.5, basketY + 4.6, b.z + lz],
+        ], [0.28, 0.20, 0.14], { unlit: true });
+      }
+      this.box(b.x, basketY, b.z, 7.6, 5.2, 7.6, 0.2, [0.52, 0.36, 0.20], [0.62, 0.44, 0.26]);
+      // Burner flame on the climb, lantern glow after dark.
+      const flare = 0.55 + 0.45 * Math.sin(s.time * 2.6 + b.phase * 3);
+      if (!b.popped) {
+        this.glow(b.x, basketY + 8, b.z, 4.2, [1, 0.62, 0.22],
+          (0.22 + 0.5 * this.pal.lamps) * flare);
+        if (this.pal.lamps > 0.3) this.glow(b.x, b.y, b.z, R * 1.5, [1, 0.72, 0.34], 0.13 * this.pal.lamps);
+      }
+      if (b.scored && !b.popped) {
+        const wave = Math.sin(s.time * 7 + b.phase) * 1.4;
+        this.poly([
+          [b.x, b.y + H * 0.86, b.z],
+          [b.x + 13, b.y + H * 0.80 + wave, b.z],
+          [b.x, b.y + H * 0.70, b.z],
+        ], [0.42, 0.90, 0.48], { unlit: true });
+      }
     }
   }
 
@@ -827,7 +885,7 @@ export class Renderer {
   }
 
   buildParcel(parcel) {
-    const s = 3.0;
+    const s = 3.8;
     this.box(parcel.x, parcel.y - s / 2, parcel.z, s, s, s, parcel.age * 1.3, [0.76, 0.56, 0.32], [0.84, 0.30, 0.16]);
     if (!parcel.landed && parcel.age > 1.0) {
       // Red-and-cream parachute canopy, gored panels so it reads at range.
@@ -835,12 +893,12 @@ export class Renderer {
       for (let i = 0; i < seg; i++) {
         const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
         this.poly([
-          [parcel.x + Math.cos(a0) * 7.4, parcel.y + 7.6, parcel.z + Math.sin(a0) * 7.4],
-          [parcel.x + Math.cos(a1) * 7.4, parcel.y + 7.6, parcel.z + Math.sin(a1) * 7.4],
-          [parcel.x, parcel.y + 11.4, parcel.z],
+          [parcel.x + Math.cos(a0) * 9.6, parcel.y + 9.4, parcel.z + Math.sin(a0) * 9.6],
+          [parcel.x + Math.cos(a1) * 9.6, parcel.y + 9.4, parcel.z + Math.sin(a1) * 9.6],
+          [parcel.x, parcel.y + 14.2, parcel.z],
         ], i % 2 ? [0.94, 0.90, 0.80] : [0.82, 0.26, 0.14], { unlit: true, alpha: 0.97 });
         this.poly([
-          [parcel.x + Math.cos(a0) * 7.4, parcel.y + 7.6, parcel.z + Math.sin(a0) * 7.4],
+          [parcel.x + Math.cos(a0) * 9.6, parcel.y + 9.4, parcel.z + Math.sin(a0) * 9.6],
           [parcel.x, parcel.y + 1.2, parcel.z],
           [parcel.x + Math.cos(a0) * 0.4, parcel.y + 1.2, parcel.z + Math.sin(a0) * 0.4],
         ], [0.30, 0.24, 0.18], { unlit: true, alpha: 0.5 });
@@ -996,9 +1054,9 @@ export class Renderer {
     // Navigation lights.
     if (this.pal.lamps > 0.2) {
       const l = P(-span, wingY, 0.9), r = P(span, wingY, 0.9), t = P(0, 1.2, -8.0);
-      this.glow(l[0], l[1], l[2], 1.0, [1, 0.2, 0.15], 0.85);
-      this.glow(r[0], r[1], r[2], 1.0, [0.25, 1, 0.4], 0.85);
-      this.glow(t[0], t[1], t[2], 0.9, [1, 1, 0.95], 0.8 * (0.5 + 0.5 * Math.sin(this.s.time * 4)));
+      this.glow(l[0], l[1], l[2], 0.5, [1, 0.2, 0.15], 0.55);
+      this.glow(r[0], r[1], r[2], 0.5, [0.25, 1, 0.4], 0.55);
+      this.glow(t[0], t[1], t[2], 0.45, [1, 1, 0.95], 0.5 * (0.5 + 0.5 * Math.sin(this.s.time * 4)));
     }
   }
 

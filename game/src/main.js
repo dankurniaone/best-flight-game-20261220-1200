@@ -7,6 +7,7 @@ import { newPlane, stepPlane, ringCrossing, newParcel, stepParcel, rivalPose, Au
 import { Renderer } from './render.js';
 import { drawHud, drawCockpit, drawTitle, drawDebrief, drawPause } from './hud.js';
 import { SoundBank } from './audio.js';
+import { makeBalloons, driftBalloons, BALLOON_SCHEMES, BALLOON_CLIP, BALLOON_GRAZE } from './balloons.js';
 
 const canvas = document.getElementById('game');
 const statusEl = document.getElementById('status');
@@ -38,6 +39,9 @@ const state = {
   rival: null,
   thermals: [],
   devils: [],
+  balloons: [],
+  combo: 0,
+  comboTimer: 0,
   birds: [],
   dust: [],
   sparks: [],
@@ -79,7 +83,10 @@ function startSortie(index) {
   state.toast = null;
   state.snapCamera = true;
   state.mode = 'flying';
-  state.stats = { rings: 0, ringPoints: 0, drops: 0, dropPoints: 0, bestDrop: null, thermalTime: 0 };
+  state.stats = { rings: 0, ringPoints: 0, drops: 0, dropPoints: 0, bestDrop: null, thermalTime: 0, grazes: 0, grazePoints: 0, bestCombo: 0 };
+  state.balloons = makeBalloons(sortie, seed);
+  state.combo = 0;
+  state.comboTimer = 0;
   state.thermals = sortie.thermals.map((z) => ({ x: riverX(z) + 150, y: terrainHeight(riverX(z) + 150, z), z }));
   state.devils = sortie.devils.map((z, i) => ({ baseX: riverX(z) + (i % 2 ? 60 : -60), x: riverX(z), y: 4, z, phase: i * 2.1 }));
   seedBirds();
@@ -115,6 +122,51 @@ function completeObjective(points, msg, colour) {
   state.score += points;
   toast(msg, colour);
   announce(msg);
+}
+
+// The combo chain: every scored beat (ring, parcel on the circle, balloon
+// graze) raises it, twelve quiet seconds let it die, and a clipped
+// balloon kills it on the spot. Grazes pay 250 times the chain, so the
+// paying line runs close past the envelopes instead of down the middle.
+function bumpCombo() {
+  state.combo = Math.min(6, state.combo + 1);
+  state.comboTimer = 12;
+  state.stats.bestCombo = Math.max(state.stats.bestCombo, state.combo);
+  return state.combo;
+}
+
+function stepBalloons(dt) {
+  const p = state.plane;
+  driftBalloons(state.balloons, state.time, dt);
+  if (state.combo > 0) {
+    state.comboTimer -= dt;
+    if (state.comboTimer <= 0) state.combo = 0;
+  }
+  for (const b of state.balloons) {
+    if (b.popped || b.scored) continue;
+    const dist = Math.hypot(p.x - b.x, p.y - b.y, p.z - b.z);
+    if (dist < BALLOON_CLIP) {
+      b.popped = true;
+      p.hull = Math.max(0, (p.hull ?? 100) - 14);
+      p.shake = 1;
+      state.combo = 0;
+      state.comboTimer = 0;
+      sound.parcelScore(false);
+      toast('Clipped a balloon — hull bent, combo lost', '#ff9a7a');
+      announce('Clipped a festival balloon. Hull damaged, combo lost.');
+    } else if (dist < BALLOON_GRAZE && p.z < b.z + 6 && p.speed > 24) {
+      b.scored = true;
+      const chain = bumpCombo();
+      const points = 250 * chain;
+      state.score += points;
+      state.stats.grazes++;
+      state.stats.grazePoints += points;
+      sound.ring(chain >= 3);
+      burstSparks({ x: b.x, y: b.y, z: b.z, r: b.radius });
+      toast(`Balloon graze +${points} · COMBO x${chain}`, '#ffc23d');
+      announce(`Balloon graze, plus ${points}. Combo ${chain}.`);
+    }
+  }
 }
 
 function environment(dt) {
@@ -166,6 +218,7 @@ function stepGame(dt, ctl) {
   stepPlane(p, ctl, dt, env);
   state.elapsed += dt;
   state.rival = rivalPose(state.sortie, state.elapsed);
+  stepBalloons(dt);
 
   if (p.stalled && state.time > stallHornAt) {
     sound.stallHorn();
@@ -183,7 +236,8 @@ function stepGame(dt, ctl) {
       state.stats.ringPoints += points;
       sound.ring(centre);
       burstSparks(obj);
-      completeObjective(points, centre ? `Dead centre! +${points}` : `Ring threaded +${points}`);
+      if (centre) bumpCombo();
+      completeObjective(points, centre ? `Dead centre! +${points} · COMBO x${state.combo}` : `Ring threaded +${points}`);
     }
   }
   // Where a parcel released right now would land, so the pilot can aim.
@@ -214,8 +268,9 @@ function stepGame(dt, ctl) {
           state.stats.dropPoints += points;
           state.stats.bestDrop = state.stats.bestDrop === null ? dist : Math.min(state.stats.bestDrop, dist);
           sound.parcelScore(dist <= target.r);
+          if (dist <= target.r) bumpCombo();
           completeObjective(points, dist <= target.r
-            ? `${target.label}: on the circle! +${points}`
+            ? `${target.label}: on the circle! +${points} · COMBO x${state.combo}`
             : `${target.label}: ${Math.round(dist)} m out +${points}`);
         } else {
           sound.parcelScore(false);
@@ -284,6 +339,7 @@ function finishSortie(crashed) {
   if (state.stats.rings) rows.push([`Rings threaded (${state.stats.rings}/${state.objectives.length})`, state.stats.ringPoints.toLocaleString()]);
   if (state.stats.drops) rows.push([`Parcels delivered (${state.stats.drops}/${state.objectives.length})`, state.stats.dropPoints.toLocaleString()]);
   if (state.stats.bestDrop !== null) rows.push(['Closest parcel', `${Math.round(state.stats.bestDrop)} m`]);
+  if (state.stats.grazes) rows.push([`Balloon grazes (${state.stats.grazes}, best combo x${state.stats.bestCombo})`, state.stats.grazePoints.toLocaleString()]);
   let bonus = 0;
   if (!crashed && allDone) {
     const timeBonus = Math.max(0, Math.round((sortie.par - state.elapsed) * 22));
@@ -382,6 +438,8 @@ function toMenu() {
   state.sortie = SORTIES[state.menuIndex];
   state.objectives = [];
   state.objectiveState = [];
+  state.balloons = makeBalloons(SORTIES[0], seed);
+  state.combo = 0;
   state.plane = newPlane();
   state.snapCamera = true;
 }
@@ -421,48 +479,81 @@ function stageShot(name) {
     state.frozen = true;
     if (extra.toast) toast(extra.toast);
   };
+  // Pin festival balloons into the composed frame and show a live combo,
+  // so every screenshot carries the graze-or-clip decision, not just rings.
+  const pinBalloons = (spots, combo, grazes) => {
+    state.balloons = spots.map(([x, y, z, scheme], i) => ({
+      anchorX: x, anchorY: y, anchorZ: z, x, y, z,
+      phase: i * 2.1, drift: 0, scheme: BALLOON_SCHEMES[scheme],
+      radius: 15, scored: false, popped: false, fall: 0,
+    }));
+    state.combo = combo;
+    state.comboTimer = 9;
+    state.stats.grazes = grazes;
+    state.stats.bestCombo = combo;
+  };
+  const holdToast = (msg) => { toast(msg); state.toast.until = state.time + 999; };
   if (name === 'cover') {
-    // The first ten seconds, staged: plane big in the foreground, the next
-    // ring filling the middle distance, the gold ribbon joining them and
-    // the one-line job across the bottom. One glance says what the game is.
+    // The opening seconds, staged for a thumbnail: plane clear of the
+    // edges, next ring dead centre, gold ribbon joining them, striped
+    // balloons flanking the line and the one job across the bottom.
     const ring = SORTIES[0].objectives[2];
-    place(0, 2, { x: ring.x + 36, y: ring.y + 14, z: ring.z + 215 },
-      Math.atan2(-36, 215), -0.02, -0.34, 'chase', { elapsed: 2.5, score: 2780, speed: 56, fuel: 97 });
+    place(0, 2, { x: ring.x + 26, y: ring.y + 9, z: ring.z + 252 },
+      Math.atan2(-26, 252), -0.02, -0.27, 'chase', { elapsed: 2.5, score: 3530, speed: 56, fuel: 97 });
     state.plane.vy = 1.8;
     state.rival = {
-      x: ring.x + 74, y: ring.y + 34, z: ring.z + 60,
-      heading: Math.atan2(-74, 215), pitch: 0.02, roll: -0.26, done: false,
+      x: ring.x + 64, y: ring.y + 34, z: ring.z - 300,
+      heading: Math.atan2(-64, 300), pitch: 0.02, roll: -0.26, done: false,
     };
+    pinBalloons([
+      [ring.x - 98, ring.y + 44, ring.z + 105, 1],
+      [ring.x + 118, ring.y + 62, ring.z - 190, 0],
+      [ring.x - 150, ring.y + 80, ring.z - 430, 3],
+    ], 3, 2);
   } else if (name === 'cockpit') {
     const ring = SORTIES[0].objectives[3];
     place(0, 3, { x: ring.x - 10, y: ring.y + 5, z: ring.z + 255 },
-      Math.atan2(10, 255), -0.01, -0.07, 'cockpit', { elapsed: 83, score: 4190, speed: 57 });
+      Math.atan2(10, 255), -0.01, -0.07, 'cockpit', { elapsed: 83, score: 4690, speed: 57 });
     state.plane.vy = 1.6;
+    pinBalloons([
+      [ring.x - 122, ring.y + 38, ring.z + 55, 0],
+      [ring.x + 132, ring.y + 52, ring.z - 150, 2],
+    ], 2, 1);
   } else if (name === 'mail' || name === 'dust') {
-    // River Mail over the adobe town: a parcel under its parachute, the
-    // painted drop circle below and the predicted-landing cross on it.
+    // River Mail high over the adobe town: plane clear of the hillside,
+    // parcel big under its parachute between plane and painted circle,
+    // balloons marking the festival line over the bench.
     const target = SORTIES[1].objectives[2];
-    place(1, 2, { x: target.x + 58, y: target.y + 84, z: target.z + 272 },
-      Math.atan2(-58, 272), -0.04, 0.24, 'chase', { elapsed: 118, score: 3180, speed: 49, fuel: 68 });
+    place(1, 2, { x: target.x + 10, y: target.y + 148, z: target.z + 392 },
+      Math.atan2(-10, 392), -0.05, 0.15, 'chase', { elapsed: 118, score: 3680, speed: 49, fuel: 68 });
     state.plane.vy = -1.8;
     state.parcelsLeft = 5;
     state.parcels = [{
-      x: target.x + 34, y: target.y + 58, z: target.z + 150,
-      vx: -6, vy: -6.5, vz: -18, age: 2.4, landed: false, scored: false,
+      x: target.x + 54, y: target.y + 104, z: target.z + 298,
+      vx: -6, vy: -6.5, vz: -18, age: 3.0, landed: false, scored: false,
     }];
     state.dropPrediction = { x: target.x + 6, y: target.y, z: target.z + 4, dist: 7, target };
-    toast('Parcel away — 5 left');
+    pinBalloons([
+      [target.x - 158, target.y + 138, target.z + 30, 1],
+      [target.x + 182, target.y + 158, target.z - 270, 2],
+    ], 2, 1);
+    holdToast('Parcel away — 5 left');
   } else if (name === 'landing' || name === 'night') {
-    // Night final: gear down on the glidepath, PAPI and approach row lit,
-    // searchlight pooling on the mesa strip ahead.
-    place(3, 7, { x: STRIP.x + 12, y: STRIP.y + 35, z: STRIP.z + STRIP.length / 2 + 215 },
-      Math.atan2(-12, 215), -0.055, 0.08, 'chase',
-      { elapsed: 151, score: 9640, speed: 36, fuel: 41, gear: true });
+    // Night final close in: gear down, the lit strip filling the frame,
+    // lantern balloons flanking the approach, PAPI row ahead.
+    const south = STRIP.z + STRIP.length / 2;
+    place(3, 7, { x: STRIP.x + 7, y: STRIP.y + 29, z: south + 168 },
+      Math.atan2(-7, 168), -0.055, 0.07, 'chase',
+      { elapsed: 151, score: 10140, speed: 36, fuel: 41, gear: true });
     state.plane.throttle = 0.34;
     state.plane.vy = -2.6;
     state.searchlight = true;
     state.rival = null;
-    toast('Gear down — two white, two red');
+    pinBalloons([
+      [STRIP.x - 102, STRIP.y + 74, south - 70, 0],
+      [STRIP.x + 116, STRIP.y + 92, south - 360, 3],
+    ], 2, 2);
+    holdToast('Gear down — two white, two red');
   } else if (name === 'menu') {
     toMenu();
     state.frozen = true;
@@ -557,6 +648,7 @@ function frame(now) {
     if (state.mode === 'flying') stepGame(dt / 2, ctl);
   }
   if (state.mode === 'menu') {
+    driftBalloons(state.balloons, state.time, dt);
     state.rival = null;
     state.objectives = [];
     state.objectiveState = [];

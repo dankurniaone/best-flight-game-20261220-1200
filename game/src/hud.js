@@ -56,6 +56,23 @@ export function drawHud(ctx, w, h, s, renderer) {
   text(ctx, `SCORE ${s.score.toLocaleString()}`, w - 248, 92, 19, CREAM);
   if (s.rival && !s.rival.done) text(ctx, 'pace ahead', w - 32, 64, 13, '#57c7d4', 'right', 600);
 
+  // Combo chain under the score block: the graze line pays, and the bar
+  // shows how long the chain has left before it dies.
+  if (s.combo >= 2) {
+    panel(ctx, w - 264, 118, 248, 44, 10);
+    ctx.strokeStyle = 'rgba(255,194,61,0.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(w - 264, 118, 248, 44, 10);
+    ctx.stroke();
+    text(ctx, `COMBO x${s.combo}`, w - 248, 140, 24, GOLD, 'left', 800);
+    text(ctx, `grazes ${s.stats ? s.stats.grazes : 0}`, w - 32, 140, 15, CREAM, 'right', 700);
+    ctx.beginPath();
+    ctx.roundRect(w - 248, 154, 216 * clamp(s.comboTimer / 12, 0, 1), 5, 2);
+    ctx.fillStyle = GOLD;
+    ctx.fill();
+  }
+
   // The one job, top centre, said as a verb. A first-time pilot should
   // know the whole sortie from this pill and the gold ribbon.
   const done = s.objectiveState.filter((v) => v === 'done').length;
@@ -159,14 +176,14 @@ export function drawHud(ctx, w, h, s, renderer) {
   // then the pace plane. After that the HUD gets out of the way.
   if (s.elapsed < 10 && s.mode === 'flying') {
     const hooks = {
-      1: 'THREAD THE GOLD RINGS, THEN LAND',
+      1: 'THREAD RINGS · GRAZE BALLOONS · LAND',
       2: 'DROP EACH PARCEL ON ITS PAINTED CIRCLE',
       3: 'SLALOM THE RINGS, RIDE THE THERMALS',
       4: 'FOLLOW THE LANTERNS HOME IN THE DARK',
     };
     const phase = s.elapsed < 4.2 ? 0 : s.elapsed < 7.2 ? 1 : 2;
     const lines = [
-      [hooks[s.sortie.id] || hooks[1], 'follow the dotted gold ribbon'],
+      [hooks[s.sortie.id] || hooks[1], 'close past a balloon pays combo points'],
       ['ARROWS STEER · W/S THROTTLE', s.sortie.parcels ? 'B drops a parcel · mouse steers too' : 'mouse steers too · Space is the air brake'],
       [`BEAT THE PACE PLANE HOME`, `par ${fmtTime(s.sortie.par)} · centre of the ring pays most`],
     ][phase];
@@ -234,14 +251,8 @@ function drawNextArrow(ctx, w, h, s, renderer) {
   const m = renderer.marker(target.x, target.y, target.z);
   const cx = w / 2, cy = h / 2;
   if (m && m.x > 60 && m.x < w - 60 && m.y > 170 && m.y < h - 90) {
-    // On-screen diamond over the target.
-    ctx.save();
-    ctx.translate(m.x, m.y);
-    ctx.rotate(Math.PI / 4);
-    ctx.strokeStyle = GOLD;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(-13, -13, 26, 26);
-    ctx.restore();
+    // Target already in frame: the ring, ribbon and chevron say it.
+    // A diamond stamped over the ring only reads as clutter.
     return;
   }
   // Off-screen: arrow at the edge pointing the way.
@@ -295,6 +306,14 @@ function drawMinimap(ctx, w, h, s) {
     ctx.fillStyle = s.objectiveState[i] === 'done' ? GREEN : s.objectiveState[i] === 'next' ? GOLD : 'rgba(253,243,216,0.55)';
     ctx.fill();
   });
+  // Festival balloons: pink dots, green once grazed.
+  for (const b of s.balloons || []) {
+    if (b.popped) continue;
+    ctx.beginPath();
+    ctx.arc(mapX(b.x), mapY(b.z), 3.6, 0, Math.PI * 2);
+    ctx.fillStyle = b.scored ? GREEN : '#ff8fb3';
+    ctx.fill();
+  }
   // Rival.
   if (s.rival && !s.rival.done) {
     ctx.beginPath();

@@ -228,7 +228,7 @@ export const PALETTES = {
   },
   golden: {
     skyTop: [0.24, 0.38, 0.78], skyMid: [0.92, 0.55, 0.38], skyLow: [1.0, 0.74, 0.38],
-    sun: [1.0, 0.64, 0.32], sunDir: [-0.82, 0.30, -0.28], ambient: 0.46, sunStrength: 1.0, fog: [0.94, 0.64, 0.42],
+    sun: [1.0, 0.64, 0.32], sunDir: [-0.58, 0.30, -0.76], ambient: 0.46, sunStrength: 1.0, fog: [0.94, 0.64, 0.42],
     fogFar: 5200, river: [0.13, 0.42, 0.50], stars: 0.08, lamps: 0.45,
   },
   night: {
