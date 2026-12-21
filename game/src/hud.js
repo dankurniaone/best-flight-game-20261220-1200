@@ -7,7 +7,7 @@ import { riverX, STRIP, TOWN } from './world.js';
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const FT = 3.28084, KT = 1.94384;
 const CREAM = '#fdf3d8';
-const INK = 'rgba(24,14,10,0.84)';
+const INK = 'rgba(24,14,10,0.70)';
 const GOLD = '#ffc23d';
 const RED = '#ff5a3c';
 const GREEN = '#7ee787';
@@ -37,47 +37,53 @@ export function drawHud(ctx, w, h, s, renderer) {
   const hdg = Math.round(((p.heading * 180 / Math.PI) % 360 + 360) % 360);
   const vsFpm = Math.round(p.vy * FT * 60 / 10) * 10;
 
-  // Flight data, top left.
-  panel(ctx, 18, 16, 252, 128);
-  text(ctx, 'ALT', 36, 42, 17, GOLD);
-  text(ctx, `${altFt.toLocaleString()} ft`, 92, 42, 30);
-  text(ctx, 'SPD', 36, 80, 17, GOLD);
-  text(ctx, `${spdKt} kt`, 92, 80, 30, p.stalled ? RED : CREAM);
-  text(ctx, 'HDG', 36, 118, 17, GOLD);
-  text(ctx, `${String(hdg).padStart(3, '0')}°`, 92, 118, 30);
-  text(ctx, vsFpm >= 0 ? `▲ ${vsFpm}` : `▼ ${-vsFpm}`, 196, 118, 19, vsFpm < -900 ? RED : GREEN, 'left');
+  // Flight data, top left. Kept slim: the canyon is the picture, the
+  // numbers only need to be findable, not framed like a poster.
+  panel(ctx, 16, 14, 208, 96, 10);
+  text(ctx, 'ALT', 30, 34, 14, GOLD);
+  text(ctx, `${altFt.toLocaleString()} ft`, 76, 34, 24);
+  text(ctx, 'SPD', 30, 62, 14, GOLD);
+  text(ctx, `${spdKt} kt`, 76, 62, 24, p.stalled ? RED : CREAM);
+  text(ctx, 'HDG', 30, 90, 14, GOLD);
+  text(ctx, `${String(hdg).padStart(3, '0')}°`, 76, 90, 24);
+  text(ctx, vsFpm >= 0 ? `▲ ${vsFpm}` : `▼ ${-vsFpm}`, 160, 90, 15, vsFpm < -900 ? RED : GREEN, 'left');
 
-  // Sortie, clock and score, top right.
-  panel(ctx, w - 322, 16, 304, 150);
-  text(ctx, `SORTIE ${s.sortie.id} · ${s.sortie.name.toUpperCase()}`, w - 304, 38, 16, GOLD);
-  text(ctx, fmtTime(s.elapsed), w - 304, 72, 32);
-  text(ctx, `par ${fmtTime(s.sortie.par)}`, w - 218, 72, 18, 'rgba(253,243,216,0.75)');
-  text(ctx, `SCORE ${s.score.toLocaleString()}`, w - 304, 108, 24, CREAM);
-  if (s.rival) {
-    const ahead = s.rival.done ? 'pace plane home' : 'pace plane still flying';
-    text(ctx, ahead, w - 304, 138, 15, 'rgba(253,243,216,0.7)', 'left', 600);
-  }
+  // Sortie, clock and score, top right, one compact block.
+  panel(ctx, w - 264, 14, 248, 96, 10);
+  text(ctx, `SORTIE ${s.sortie.id} · ${s.sortie.name.toUpperCase()}`, w - 248, 34, 14, GOLD);
+  text(ctx, fmtTime(s.elapsed), w - 248, 64, 27);
+  text(ctx, `par ${fmtTime(s.sortie.par)}`, w - 172, 64, 16, 'rgba(253,243,216,0.75)');
+  text(ctx, `SCORE ${s.score.toLocaleString()}`, w - 248, 92, 19, CREAM);
+  if (s.rival && !s.rival.done) text(ctx, 'pace ahead', w - 32, 64, 13, '#57c7d4', 'right', 600);
 
-  // Objective tracker, top centre.
+  // The one job, top centre, said as a verb. A first-time pilot should
+  // know the whole sortie from this pill and the gold ribbon.
   const done = s.objectiveState.filter((v) => v === 'done').length;
   const total = s.objectives.length;
   const next = s.objectives[s.objectiveState.indexOf('next')];
-  panel(ctx, w / 2 - 190, 16, 380, 94);
+  panel(ctx, w / 2 - 205, 14, 410, 82, 14);
+  ctx.strokeStyle = 'rgba(255,194,61,0.75)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(w / 2 - 205, 14, 410, 82, 14);
+  ctx.stroke();
   if (next) {
-    const label = next.kind === 'ring' ? `RING ${done + 1} OF ${total}` : `DROP: ${next.label.toUpperCase()}`;
-    text(ctx, label, w / 2, 38, 21, GOLD, 'center');
+    const label = next.kind === 'ring'
+      ? `THREAD RING ${done + 1} OF ${total}`
+      : `DROP THE MAIL: ${next.label.toUpperCase()}`;
+    text(ctx, label, w / 2, 38, 23, GOLD, 'center', 800);
     const dist = Math.round(Math.hypot(next.x - p.x, next.z - p.z));
-    text(ctx, `${dist} m`, w / 2, 64, 18, CREAM, 'center', 600);
+    text(ctx, `follow the gold ribbon · ${dist} m`, w / 2, 64, 16, CREAM, 'center', 600);
   } else {
-    text(ctx, 'RETURN AND LAND ON THE MESA STRIP', w / 2, 38, 19, GREEN, 'center');
+    text(ctx, 'LAND ON THE MESA STRIP', w / 2, 38, 23, GREEN, 'center', 800);
     const dist = Math.round(Math.hypot(STRIP.x - p.x, STRIP.z - p.z));
-    text(ctx, `${dist} m · gear ${p.gear ? 'DOWN' : 'UP — press G'}`, w / 2, 64, 18, CREAM, 'center', 600);
+    text(ctx, `${dist} m · gear ${p.gear ? 'DOWN' : 'UP, press G'}`, w / 2, 64, 16, CREAM, 'center', 600);
   }
   // Progress pips.
   for (let i = 0; i < total; i++) {
-    const px = w / 2 + (i - (total - 1) / 2) * 26;
+    const px = w / 2 + (i - (total - 1) / 2) * 24;
     ctx.beginPath();
-    ctx.arc(px, 90, 7.5, 0, Math.PI * 2);
+    ctx.arc(px, 84, 6, 0, Math.PI * 2);
     ctx.fillStyle = s.objectiveState[i] === 'done' ? GREEN : s.objectiveState[i] === 'next' ? GOLD : 'rgba(253,243,216,0.35)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(24,14,10,0.8)';
@@ -87,22 +93,18 @@ export function drawHud(ctx, w, h, s, renderer) {
   // Fuel, throttle, G, gear — bottom left. The cockpit gauges cover this,
   // so the panel only shows in chase view.
   if (s.view !== 'cockpit') {
-  panel(ctx, 18, h - 176, 252, 158);
-  bar(ctx, 36, h - 140, 172, 15, p.fuel / 100, p.fuel < 22 ? RED : GOLD, 'FUEL');
-  text(ctx, `${Math.round(p.fuel)}%`, 216, h - 132, 17);
-  bar(ctx, 36, h - 102, 172, 15, p.throttle, GREEN, 'THROTTLE');
-  text(ctx, `${Math.round(p.throttle * 100)}%`, 216, h - 94, 17);
-  bar(ctx, 36, h - 64, 172, 15, (p.hull ?? 100) / 100, (p.hull ?? 100) < 40 ? RED : '#57c7d4', 'HULL');
-  text(ctx, `${Math.round(p.hull ?? 100)}%`, 216, h - 56, 17);
-  text(ctx, `G ${p.g.toFixed(1)}`, 36, h - 28, 19, Math.abs(p.g) > 3.4 ? RED : CREAM);
-  text(ctx, p.gear ? 'GEAR DOWN' : 'GEAR UP', 104, h - 28, 17, p.gear ? GREEN : 'rgba(253,243,216,0.75)');
-  if (s.wind) {
-    const windKt = Math.round(Math.hypot(s.wind.x, s.wind.z) * KT);
-    text(ctx, `WIND ${windKt}kt`, 196, h - 28, 15, GOLD);
-  }
+  panel(ctx, 16, h - 142, 224, 126, 10);
+  bar(ctx, 30, h - 112, 140, 11, p.fuel / 100, p.fuel < 22 ? RED : GOLD, 'FUEL');
+  text(ctx, `${Math.round(p.fuel)}%`, 180, h - 106, 15);
+  bar(ctx, 30, h - 82, 140, 11, p.throttle, GREEN, 'THROTTLE');
+  text(ctx, `${Math.round(p.throttle * 100)}%`, 180, h - 76, 15);
+  bar(ctx, 30, h - 52, 140, 11, (p.hull ?? 100) / 100, (p.hull ?? 100) < 40 ? RED : '#57c7d4', 'HULL');
+  text(ctx, `${Math.round(p.hull ?? 100)}%`, 180, h - 46, 15);
+  text(ctx, `G ${p.g.toFixed(1)}`, 30, h - 26, 16, Math.abs(p.g) > 3.4 ? RED : CREAM);
+  text(ctx, p.gear ? 'GEAR DOWN' : 'GEAR UP', 92, h - 26, 15, p.gear ? GREEN : 'rgba(253,243,216,0.75)');
   if (s.sortie.parcels > 0) {
-    panel(ctx, 18, h - 214, 170, 36, 9);
-    text(ctx, `PARCELS ${s.parcelsLeft} · press B`, 32, h - 196, 17, GOLD);
+    panel(ctx, 16, h - 178, 186, 32, 9);
+    text(ctx, `PARCELS ${s.parcelsLeft} · press B`, 30, h - 162, 16, GOLD);
   }
   }
 
@@ -153,8 +155,37 @@ export function drawHud(ctx, w, h, s, renderer) {
     ctx.restore();
   }
 
-  // Controls reminder, bottom centre, fades after the first half minute.
-  if (s.elapsed < 30 || s.showHelp) {
+  // First ten seconds: one job, said once, big. Then the steering keys,
+  // then the pace plane. After that the HUD gets out of the way.
+  if (s.elapsed < 10 && s.mode === 'flying') {
+    const hooks = {
+      1: 'THREAD THE GOLD RINGS, THEN LAND',
+      2: 'DROP EACH PARCEL ON ITS PAINTED CIRCLE',
+      3: 'SLALOM THE RINGS, RIDE THE THERMALS',
+      4: 'FOLLOW THE LANTERNS HOME IN THE DARK',
+    };
+    const phase = s.elapsed < 4.2 ? 0 : s.elapsed < 7.2 ? 1 : 2;
+    const lines = [
+      [hooks[s.sortie.id] || hooks[1], 'follow the dotted gold ribbon'],
+      ['ARROWS STEER · W/S THROTTLE', s.sortie.parcels ? 'B drops a parcel · mouse steers too' : 'mouse steers too · Space is the air brake'],
+      [`BEAT THE PACE PLANE HOME`, `par ${fmtTime(s.sortie.par)} · centre of the ring pays most`],
+    ][phase];
+    const bw = Math.min(820, w - 80);
+    ctx.save();
+    ctx.globalAlpha = clamp(Math.min(s.elapsed, 10 - s.elapsed) / 0.6, 0, 1);
+    panel(ctx, w / 2 - bw / 2, h - 172, bw, 84, 16);
+    ctx.strokeStyle = 'rgba(255,194,61,0.85)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(w / 2 - bw / 2, h - 172, bw, 84, 16);
+    ctx.stroke();
+    text(ctx, lines[0], w / 2, h - 142, 30, CREAM, 'center', 800);
+    text(ctx, lines[1], w / 2, h - 110, 18, GOLD, 'center', 600);
+    ctx.restore();
+  }
+
+  // Controls reminder, bottom centre, after the opening banner.
+  if ((s.elapsed >= 10 && s.elapsed < 30) || s.showHelp) {
     ctx.save();
     ctx.globalAlpha = s.showHelp ? 1 : clamp((30 - s.elapsed) / 6, 0, 1) * 0.92;
     panel(ctx, w / 2 - 430, h - 62, 860, 44, 10);
@@ -165,7 +196,7 @@ export function drawHud(ctx, w, h, s, renderer) {
 }
 
 function bar(ctx, x, y, w, h, frac, colour, label) {
-  text(ctx, label, x, y - 14, 14, GOLD);
+  text(ctx, label, x, y - 9, 12, GOLD);
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, 5);
   ctx.fillStyle = 'rgba(253,243,216,0.18)';
@@ -177,7 +208,7 @@ function bar(ctx, x, y, w, h, frac, colour, label) {
 }
 
 function drawCompass(ctx, w, hdg) {
-  const cx = w / 2, y = 142, span = 340;
+  const cx = w / 2, y = 118, span = 300;
   panel(ctx, cx - span / 2, y - 18, span, 36, 9);
   const names = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
   for (let base = Math.ceil((hdg - 62) / 15) * 15; base <= hdg + 62; base += 15) {
@@ -235,9 +266,9 @@ function drawNextArrow(ctx, w, h, s, renderer) {
 }
 
 function drawMinimap(ctx, w, h, s) {
-  const mw = 196, mh = 252, x = w - mw - 18, y = h - mh - 18;
+  const mw = 152, mh = 196, x = w - mw - 16, y = h - mh - 16;
   panel(ctx, x, y, mw, mh, 12);
-  text(ctx, 'CANYON MAP', x + mw / 2, y + 20, 15, GOLD, 'center');
+  text(ctx, 'CANYON MAP', x + 14, y + 20, 14, GOLD);
   // World window: z 3400..-4200 north up, x centred on the river bend range.
   const mapX = (wx) => x + mw / 2 + wx * 0.052;
   const mapY = (wz) => y + 38 + (3400 - wz) * (mh - 52) / 7600;
@@ -285,7 +316,7 @@ function drawMinimap(ctx, w, h, s) {
   ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.restore();
-  text(ctx, 'N ↑', x + mw - 30, y + 20, 14, CREAM, 'center');
+  text(ctx, 'N↑', x + mw - 16, y + 20, 13, CREAM, 'center');
 }
 
 // ---- cockpit ---------------------------------------------------------------
@@ -538,7 +569,7 @@ export function drawTitle(ctx, w, h, s) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
   text(ctx, 'EMBER CANYON POST', w / 2, h * 0.16, Math.min(84, w * 0.068), CREAM, 'center', 800);
-  text(ctx, 'Fly the mail through a red-rock canyon, from golden hour to lantern light.', w / 2, h * 0.16 + 58, 24, GOLD, 'center', 600);
+  text(ctx, 'Thread the rings. Drop the mail. Land before dark.', w / 2, h * 0.16 + 58, 27, GOLD, 'center', 700);
   // Sortie cards.
   const cardW = Math.min(272, (w - 120) / 4), cardH = 216;
   const totalW = cardW * 4 + 54;

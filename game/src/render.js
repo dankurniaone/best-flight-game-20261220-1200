@@ -72,9 +72,9 @@ export class Renderer {
       // fuselage, canopy and wing dihedral read as a built aircraft instead
       // of a flat table seen from directly behind.
       const want = [
-        plane.x - b.F[0] * 29 + b.U[0] * 7.4 + b.R[0] * 4.6,
-        plane.y - b.F[1] * 29 + b.U[1] * 7.4 + b.R[1] * 4.6,
-        plane.z - b.F[2] * 29 + b.U[2] * 7.4 + b.R[2] * 4.6,
+        plane.x - b.F[0] * 23.5 + b.U[0] * 5.8 + b.R[0] * 5.6,
+        plane.y - b.F[1] * 23.5 + b.U[1] * 5.8 + b.R[1] * 5.6,
+        plane.z - b.F[2] * 23.5 + b.U[2] * 5.8 + b.R[2] * 5.6,
       ];
       if (!this.camPos || s.snapCamera) this.camPos = want;
       else {
@@ -625,8 +625,55 @@ export class Renderer {
       [0.95, 0.45, 0.16], { unlit: true });
   }
 
+  // The mail ribbon: a dotted gold line from the nose through the next
+  // three objectives, so the route reads in one glance instead of the
+  // pilot hunting a diamond marker. It is a guide, not a rail: leave it
+  // for a thermal or a shortcut and it simply re-threads from where you are.
+  buildRibbon(s) {
+    if (s.view === 'orbit' || !s.objectives.length) return;
+    const start = s.objectiveState.indexOf('next');
+    if (start === -1) return;
+    const p = s.plane;
+    const pts = [[p.x, p.y, p.z]];
+    for (let i = start; i < Math.min(start + 3, s.objectives.length); i++) {
+      const o = s.objectives[i];
+      pts.push([o.x, o.kind === 'ring' ? o.y : o.y + 85, o.z]);
+    }
+    const { R, U } = this.basis;
+    let travelled = 0;
+    for (let seg = 0; seg < pts.length - 1; seg++) {
+      const a = pts[seg], b = pts[seg + 1];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      const steps = Math.max(2, Math.floor(len / 14));
+      for (let i = seg === 0 ? 2 : 0; i <= steps; i++) {
+        const t = i / steps;
+        travelled += len / steps;
+        // Bow the ribbon up and sideways: from the chase camera a straight
+        // line to the ring collapses into the ring, an arc stays readable.
+        const bow = Math.sin(t * Math.PI);
+        const x = a[0] + (b[0] - a[0]) * t + bow * 9;
+        const y = a[1] + (b[1] - a[1]) * t + bow * 16;
+        const z = a[2] + (b[2] - a[2]) * t;
+        // Beads pulse in a stream running toward the objective.
+        const stream = 0.65 + 0.35 * Math.sin(travelled * 0.22 - s.time * 7);
+        const fade = (seg === 0 ? 0.9 : seg === 1 ? 0.5 : 0.3) * stream;
+        // Beads shrink with distance so they stay a dotted line and never
+        // fill the ring they point at.
+        const camDist = Math.hypot(x - this.cam[0], y - this.cam[1], z - this.cam[2]);
+        const r = clamp(camDist * 0.008, 1.4, 3.4);
+        this.poly([
+          [x + R[0] * r, y + R[1] * r, z + R[2] * r],
+          [x + U[0] * r, y + U[1] * r, z + U[2] * r],
+          [x - R[0] * r, y - R[1] * r, z - R[2] * r],
+          [x - U[0] * r, y - U[1] * r, z - U[2] * r],
+        ], [1, 0.78, 0.28], { unlit: true, alpha: fade, bias: -30 });
+      }
+    }
+  }
+
   buildObjectives(s) {
     const pal = this.pal;
+    this.buildRibbon(s);
     s.objectives.forEach((obj, i) => {
       const state = s.objectiveState[i]; // 'done' | 'next' | 'todo'
       if (obj.kind === 'ring') this.buildRing(obj, state, s);
@@ -862,7 +909,7 @@ export class Renderer {
         quad(wingPt(side, t0, true), wingPt(side, t1, true), wingPt(side, t1, false), wingPt(side, t0, false), body);
         const up = (pt) => [pt[0], pt[1] + 0.17, pt[2]];
         quad(up(wingPt(side, t0, true)), up(wingPt(side, t1, true)), up(wingPt(side, t1, false)), up(wingPt(side, t0, false)),
-          i === 2 ? accent : body);
+          i === 0 ? body : accent);
         // Leading-edge spar line.
         quad(up(wingPt(side, t0, true)), up(wingPt(side, t1, true)),
           [wingPt(side, t1, true)[0], wingPt(side, t1, true)[1] + 0.17, wingPt(side, t1, true)[2] - 0.34],
@@ -1009,5 +1056,5 @@ function lookBasis(cam, look, roll = 0) {
   return { F, R, U };
 }
 
-const playerScheme = { body: [0.93, 0.84, 0.66], accent: [0.76, 0.22, 0.12], dark: [0.10, 0.20, 0.30] };
+const playerScheme = { body: [0.98, 0.88, 0.68], accent: [0.82, 0.16, 0.08], dark: [0.08, 0.16, 0.28] };
 const rivalScheme = { body: [0.85, 0.90, 0.90], accent: [0.10, 0.45, 0.52], dark: [0.08, 0.16, 0.24] };

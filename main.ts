@@ -9,8 +9,9 @@
 // this file into the output directory and writes dossier.json there with the
 // vendored make.fun library, which summarises the source for the judge. The
 // four screenshots are staged in game/src/main.js (?shot=cover, cockpit,
-// mail, landing): a banked chase at golden hour, the lit cockpit, a parcel
-// drop over the town, and the night final approach to the mesa strip.
+// mail, landing): the opening seconds at golden hour, gold route ribbon
+// and one-line job on screen, the lit cockpit, a parcel drop over the
+// town, and the night final approach to the mesa strip.
 // Locally, MAKEFUN_OUTPUT_DIR stands in for the grader's /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 

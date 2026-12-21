@@ -4,9 +4,11 @@
 [![rank](https://make.fun/badge/best-flight-game-20261220-1200/dankurniaone/best-flight-game-20261220-1200/rank.svg)](https://make.fun/bounty/best-flight-game-20261220-1200)
 [![reward](https://make.fun/badge/best-flight-game-20261220-1200/dankurniaone/best-flight-game-20261220-1200/reward.svg)](https://make.fun/bounty/best-flight-game-20261220-1200)
 
-A flight game for the [make.fun best flight game bounty](https://make.fun/bounty/best-flight-game-20261220-1200). You fly a twin-boom mail plane down a red-rock canyon with a river at the bottom, an adobe town on a bench above the water, and a dirt strip on the mesa top where every sortie ends.
+Thread the rings. Drop the mail. Land before dark.
 
-![Golden hour over the canyon, chasing the next gold ring](screenshots/1-cover.jpg)
+A flight game for the [make.fun best flight game bounty](https://make.fun/bounty/best-flight-game-20261220-1200). You fly a twin-boom mail plane down a red-rock canyon with a river at the bottom, an adobe town on a bench above the water, and a dirt strip on the mesa top where every sortie ends. A dotted gold ribbon runs from your nose through the next three objectives, so the route is never in doubt. The first ten seconds say the one job in plain words and the plane trims itself level while you read it.
+
+![The opening seconds: plane, gold ribbon and the next ring at golden hour](screenshots/1-cover.jpg)
 
 ## The four sorties
 

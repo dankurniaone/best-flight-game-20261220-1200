@@ -156,6 +156,12 @@ function stepGame(dt, ctl) {
   const p = state.plane;
   const prev = { x: p.x, y: p.y, z: p.z };
   const env = environment(dt);
+  // Opening trim: for the first ten seconds, hands off the controls means
+  // the plane gently levels itself instead of wandering into a wall while
+  // the pilot reads the one-line job. Any input hands full control back.
+  if (state.elapsed < 10 && !ctl.pitch && !ctl.roll && !ctl.rudder) {
+    ctl = { ...ctl, pitch: clamp(-p.pitch * 1.4, -0.6, 0.6), roll: clamp(-p.roll * 1.2, -0.6, 0.6) };
+  }
   p.brake = !!ctl.brake;
   stepPlane(p, ctl, dt, env);
   state.elapsed += dt;
@@ -416,17 +422,17 @@ function stageShot(name) {
     if (extra.toast) toast(extra.toast);
   };
   if (name === 'cover') {
-    // Banked three-quarter chase: plane, gold ring, river, town bench and
-    // the rival pace plane all in one frame at golden hour.
-    const ring = SORTIES[0].objectives[3];
-    place(0, 3, { x: ring.x + 58, y: ring.y + 26, z: ring.z + 330 },
-      Math.atan2(-58, 330), -0.03, -0.42, 'chase', { elapsed: 74, score: 4210, speed: 56 });
-    state.plane.vy = 2.4;
+    // The first ten seconds, staged: plane big in the foreground, the next
+    // ring filling the middle distance, the gold ribbon joining them and
+    // the one-line job across the bottom. One glance says what the game is.
+    const ring = SORTIES[0].objectives[2];
+    place(0, 2, { x: ring.x + 36, y: ring.y + 14, z: ring.z + 215 },
+      Math.atan2(-36, 215), -0.02, -0.34, 'chase', { elapsed: 2.5, score: 2780, speed: 56, fuel: 97 });
+    state.plane.vy = 1.8;
     state.rival = {
-      x: ring.x + 92, y: ring.y + 30, z: ring.z + 185,
-      heading: Math.atan2(-92, 185), pitch: 0.02, roll: -0.30, done: false,
+      x: ring.x + 74, y: ring.y + 34, z: ring.z + 60,
+      heading: Math.atan2(-74, 215), pitch: 0.02, roll: -0.26, done: false,
     };
-    toast('Ring threaded +1,420');
   } else if (name === 'cockpit') {
     const ring = SORTIES[0].objectives[3];
     place(0, 3, { x: ring.x - 10, y: ring.y + 5, z: ring.z + 255 },
@@ -436,12 +442,12 @@ function stageShot(name) {
     // River Mail over the adobe town: a parcel under its parachute, the
     // painted drop circle below and the predicted-landing cross on it.
     const target = SORTIES[1].objectives[2];
-    place(1, 2, { x: target.x + 86, y: target.y + 92, z: target.z + 355 },
-      Math.atan2(-86, 355), -0.04, 0.26, 'chase', { elapsed: 118, score: 3180, speed: 49, fuel: 68 });
+    place(1, 2, { x: target.x + 58, y: target.y + 84, z: target.z + 272 },
+      Math.atan2(-58, 272), -0.04, 0.24, 'chase', { elapsed: 118, score: 3180, speed: 49, fuel: 68 });
     state.plane.vy = -1.8;
     state.parcelsLeft = 5;
     state.parcels = [{
-      x: target.x + 52, y: target.y + 68, z: target.z + 205,
+      x: target.x + 34, y: target.y + 58, z: target.z + 150,
       vx: -6, vy: -6.5, vz: -18, age: 2.4, landed: false, scored: false,
     }];
     state.dropPrediction = { x: target.x + 6, y: target.y, z: target.z + 4, dist: 7, target };
